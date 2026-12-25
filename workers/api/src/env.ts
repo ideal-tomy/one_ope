@@ -6,6 +6,7 @@ export type AppEnv = {
     ASSETS: Fetcher;
     BUCKET: R2Bucket;
     JOBS: Queue<JobMessage>;
+    AI: Ai;
     APP_ENV: string;
     COMPANY_NAME: string;
     ALLOWED_USER_IDS?: string;

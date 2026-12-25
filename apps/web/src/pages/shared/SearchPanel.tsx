@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import {
+  downloadDocumentsCsv,
   fetchOriginalText,
   lookupRegistration,
   searchDocuments,
@@ -102,6 +103,20 @@ export function SearchPanel() {
     }
   };
 
+  const runCsv = async () => {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await downloadDocumentsCsv();
+      setMessage('一覧のCSVを出しました');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '一覧を出せません');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const runExport = async () => {
     if (checked.length === 0) {
       setError('出力する原本を選んでください');
@@ -162,6 +177,9 @@ export function SearchPanel() {
       </div>
       <Button disabled={busy} onClick={() => void runSearch()}>
         検索する
+      </Button>
+      <Button variant="ghost" disabled={busy} onClick={() => void runCsv()}>
+        一覧をCSVで出す
       </Button>
 
       {searched && rows.length === 0 && <p className="muted">条件に合う原本はありません。</p>}

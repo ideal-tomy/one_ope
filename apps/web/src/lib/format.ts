@@ -9,6 +9,11 @@ export function formatShortDate(isoDate: string): string {
   return `${Number(month)}/${Number(day)}`;
 }
 
+export function formatLongDateSafe(iso: string) {
+  if (!iso) return '未入力';
+  return formatLongDate(iso);
+}
+
 export function formatLongDate(isoDate: string): string {
   const [year, month, day] = isoDate.split('-');
   return `${year}年${Number(month)}月${Number(day)}日`;

@@ -137,6 +137,20 @@ export async function waitForJob(jobId: string, tries = 25) {
   throw new Error('処理が終わりませんでした');
 }
 
+export async function downloadDocumentsCsv() {
+  const res = await fetch('/api/search/documents.csv', { credentials: 'include' });
+  if (!res.ok) {
+    throw new Error('一覧を出せません');
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'registered-documents.csv';
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 export async function searchDocuments(params: {
   dateFrom?: string;
   dateTo?: string;

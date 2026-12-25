@@ -2,68 +2,14 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { DEMO_COMPANY_ID } from '../lib/company';
 import { sha256Hex } from '../lib/hash';
+import type { JobMessage } from '../lib/jobs';
+import { proposalsFromDocument } from '../lib/ocr';
 import { loadOwnedDocument, readOriginalBytes } from '../lib/originals';
 import { requireAuth } from '../middleware/auth';
 
 export const documents = new Hono<AppEnv>();
 
 documents.use('*', requireAuth);
-
-const DEMO_OCR = {
-  vendorName: 'デジタル商事',
-  transactionDate: '2026-12-12',
-  amountYen: 4400,
-  taxYen: 400,
-  registrationNumber: 'T1234567890123',
-  itemSummary: 'ワイヤレスマウス',
-  accountHint: 'acc-supplies',
-};
-
-async function runMockExtraction(
-  db: D1Database,
-  documentId: string,
-): Promise<{ extractionRunId: string }> {
-  const extractionRunId = crypto.randomUUID();
-  const fields: { key: string; value: string }[] = [
-    { key: 'vendorName', value: DEMO_OCR.vendorName },
-    { key: 'transactionDate', value: DEMO_OCR.transactionDate },
-    { key: 'amountYen', value: String(DEMO_OCR.amountYen) },
-    { key: 'taxYen', value: String(DEMO_OCR.taxYen) },
-    { key: 'registrationNumber', value: DEMO_OCR.registrationNumber },
-    { key: 'itemSummary', value: DEMO_OCR.itemSummary },
-    { key: 'accountId', value: DEMO_OCR.accountHint },
-  ];
-
-  const statements = [
-    db.prepare(
-      `INSERT INTO extraction_runs (id, document_id, status, provider, result_json)
-       VALUES (?, ?, 'completed', 'mock', ?)`,
-    ).bind(extractionRunId, documentId, JSON.stringify(DEMO_OCR)),
-    ...fields.map((f) =>
-      db.prepare(
-        `INSERT INTO proposals (id, document_id, extraction_run_id, field_key, proposed_value)
-         VALUES (?, ?, ?, ?, ?)`,
-      ).bind(crypto.randomUUID(), documentId, extractionRunId, f.key, f.value),
-    ),
-    db.prepare(
-      `UPDATE documents SET status = 'needs_review',
-        vendor_name = ?, transaction_date = ?, amount_yen = ?, tax_yen = ?,
-        registration_number = ?, item_summary = ?, updated_at = datetime('now')
-       WHERE id = ?`,
-    ).bind(
-      DEMO_OCR.vendorName,
-      DEMO_OCR.transactionDate,
-      DEMO_OCR.amountYen,
-      DEMO_OCR.taxYen,
-      DEMO_OCR.registrationNumber,
-      DEMO_OCR.itemSummary,
-      documentId,
-    ),
-  ];
-
-  await db.batch(statements);
-  return { extractionRunId };
-}
 
 documents.post('/', async (c) => {
   const form = await c.req.formData();
@@ -89,14 +35,28 @@ documents.post('/', async (c) => {
     .bind(documentId, r2Key, hash, file.type || null, file.name || 'receipt')
     .run();
 
-  const { extractionRunId } = await runMockExtraction(c.env.DB, documentId);
+  const jobId = crypto.randomUUID();
+  await c.env.DB.prepare(
+    `INSERT INTO jobs (id, company_id, kind, status, payload_json)
+     VALUES (?, ?, 'ocr', 'queued', ?)`,
+  )
+    .bind(jobId, DEMO_COMPANY_ID, JSON.stringify({ documentId }))
+    .run();
+
+  const message: JobMessage = {
+    type: 'ocr',
+    jobId,
+    companyId: DEMO_COMPANY_ID,
+    documentId,
+  };
+  await c.env.JOBS.send(message);
 
   return c.json({
     ok: true,
     documentId,
-    extractionRunId,
-    status: 'needs_review',
-    proposals: DEMO_OCR,
+    jobId,
+    status: 'processing',
+    proposals: proposalsFromDocument({}),
   });
 });
 
@@ -113,6 +73,7 @@ documents.patch('/:documentId/corrections', async (c) => {
   }
 
   const amountYen = body.amountYen ? Number(body.amountYen) : null;
+  const taxYen = body.taxYen ? Number(body.taxYen) : null;
   const statements = [
     ...Object.entries(body).map(([fieldKey, value]) =>
       c.env.DB.prepare(
@@ -124,14 +85,18 @@ documents.patch('/:documentId/corrections', async (c) => {
          vendor_name = COALESCE(?, vendor_name),
          transaction_date = COALESCE(?, transaction_date),
          amount_yen = COALESCE(?, amount_yen),
+         tax_yen = COALESCE(?, tax_yen),
          item_summary = COALESCE(?, item_summary),
+         registration_number = COALESCE(?, registration_number),
          updated_at = datetime('now')
        WHERE id = ?`,
     ).bind(
       body.vendorName ?? null,
       body.transactionDate ?? null,
       amountYen !== null && Number.isFinite(amountYen) ? Math.round(amountYen) : null,
+      taxYen !== null && Number.isFinite(taxYen) ? Math.round(taxYen) : null,
       body.itemSummary ?? null,
+      body.registrationNumber ?? null,
       documentId,
     ),
   ];
@@ -172,7 +137,16 @@ documents.get('/:documentId', async (c) => {
 
   const doc = await c.env.DB.prepare('SELECT * FROM documents WHERE id = ?')
     .bind(documentId)
-    .first();
+    .first<{
+      id: string;
+      status: string;
+      vendor_name: string | null;
+      transaction_date: string | null;
+      amount_yen: number | null;
+      tax_yen: number | null;
+      registration_number: string | null;
+      item_summary: string | null;
+    }>();
   if (!doc) {
     return c.json({ error: 'not_found' }, 404);
   }
@@ -181,9 +155,29 @@ documents.get('/:documentId', async (c) => {
     `SELECT field_key, proposed_value, corrected_value FROM proposals WHERE document_id = ?`,
   )
     .bind(documentId)
-    .all();
+    .all<{ field_key: string; proposed_value: string | null; corrected_value: string | null }>();
 
-  return c.json({ document: doc, proposals: proposals.results ?? [] });
+  const map = new Map(
+    (proposals.results ?? []).map((row) => [row.field_key, row.corrected_value ?? row.proposed_value]),
+  );
+  const accountHint = map.get('accountId') || 'acc-supplies';
+
+  return c.json({
+    document: doc,
+    status: doc.status,
+    proposals: proposalsFromDocument(
+      {
+        vendor_name: map.get('vendorName') ?? doc.vendor_name,
+        transaction_date: map.get('transactionDate') ?? doc.transaction_date,
+        amount_yen: map.get('amountYen') ? Number(map.get('amountYen')) : doc.amount_yen,
+        tax_yen: map.get('taxYen') ? Number(map.get('taxYen')) : doc.tax_yen,
+        registration_number: map.get('registrationNumber') ?? doc.registration_number,
+        item_summary: map.get('itemSummary') ?? doc.item_summary,
+      },
+      accountHint,
+    ),
+    proposalRows: proposals.results ?? [],
+  });
 });
 
 /** 本人が登録したときだけ仕訳を作る（工程02の中核） */
@@ -205,10 +199,18 @@ documents.post('/:documentId/register', async (c) => {
   }
 
   const doc = await c.env.DB.prepare(
-    `SELECT id, status, amount_yen FROM documents WHERE id = ?`,
+    `SELECT id, status, amount_yen, transaction_date, item_summary, vendor_name
+     FROM documents WHERE id = ?`,
   )
     .bind(documentId)
-    .first<{ id: string; status: string; amount_yen: number | null }>();
+    .first<{
+      id: string;
+      status: string;
+      amount_yen: number | null;
+      transaction_date: string | null;
+      item_summary: string | null;
+      vendor_name: string | null;
+    }>();
 
   if (!doc) {
     return c.json({ error: 'not_found' }, 404);
@@ -218,9 +220,36 @@ documents.post('/:documentId/register', async (c) => {
   }
 
   const periodId = body.periodId ?? 'per-2026-12';
-  const amount = doc.amount_yen ?? DEMO_OCR.amountYen;
-  const expenseAccount = body.corrections?.accountId ?? DEMO_OCR.accountHint;
+  const amountFromCorrection = body.corrections?.amountYen
+    ? Math.round(Number(body.corrections.amountYen))
+    : null;
+  const amount =
+    amountFromCorrection && Number.isFinite(amountFromCorrection) && amountFromCorrection > 0
+      ? amountFromCorrection
+      : doc.amount_yen;
+  if (!amount || amount <= 0) {
+    return c.json({ ok: false, error: 'amount_required', message: '金額を入力してください' }, 400);
+  }
+
+  const accountProposal = await c.env.DB.prepare(
+    `SELECT corrected_value, proposed_value FROM proposals
+     WHERE document_id = ? AND field_key = 'accountId'`,
+  )
+    .bind(documentId)
+    .first<{ corrected_value: string | null; proposed_value: string | null }>();
+
+  const expenseAccount =
+    body.corrections?.accountId ||
+    accountProposal?.corrected_value ||
+    accountProposal?.proposed_value ||
+    'acc-supplies';
   const liabilityAccount = body.paymentAccountId ?? 'acc-ap';
+  const entryDate = body.corrections?.transactionDate || doc.transaction_date;
+  if (!entryDate) {
+    return c.json({ ok: false, error: 'date_required', message: '日付を入力してください' }, 400);
+  }
+  const summary =
+    body.corrections?.itemSummary || doc.item_summary || doc.vendor_name || '領収書';
 
   const registerKey = `${body.idempotencyKey}:register`;
   const keyResult = await c.env.DB.prepare(
@@ -234,7 +263,6 @@ documents.post('/:documentId/register', async (c) => {
   }
 
   const entryId = crypto.randomUUID();
-  const entryDate = body.corrections?.transactionDate ?? DEMO_OCR.transactionDate;
   const actorId = c.var.userId ?? 'demo-local';
 
   const statements = [
@@ -245,7 +273,7 @@ documents.post('/:documentId/register', async (c) => {
     c.env.DB.prepare(
       `INSERT INTO journal_lines (id, entry_id, line_no, account_id, debit_yen, credit_yen, description)
        VALUES (?, ?, 1, ?, ?, 0, ?)`,
-    ).bind(crypto.randomUUID(), entryId, expenseAccount, amount, DEMO_OCR.itemSummary),
+    ).bind(crypto.randomUUID(), entryId, expenseAccount, amount, summary),
     c.env.DB.prepare(
       `INSERT INTO journal_lines (id, entry_id, line_no, account_id, debit_yen, credit_yen, description)
        VALUES (?, ?, 2, ?, 0, ?, ?)`,
@@ -254,8 +282,8 @@ documents.post('/:documentId/register', async (c) => {
       `INSERT INTO document_links (id, document_id, entity_type, entity_id) VALUES (?, ?, 'journal_entry', ?)`,
     ).bind(crypto.randomUUID(), documentId, entryId),
     c.env.DB.prepare(
-      `UPDATE documents SET status = 'registered', updated_at = datetime('now') WHERE id = ?`,
-    ).bind(documentId),
+      `UPDATE documents SET status = 'registered', amount_yen = ?, updated_at = datetime('now') WHERE id = ?`,
+    ).bind(amount, documentId),
     c.env.DB.prepare(
       `INSERT INTO audit_events (id, company_id, actor_id, action, entity_type, entity_id, after_json)
        VALUES (?, 'co-minato', ?, 'document_registered', 'document', ?, ?)`,

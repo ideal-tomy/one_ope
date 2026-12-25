@@ -37,7 +37,7 @@ export function M03Register() {
 
   const vendor = state.scenarios.longVendorName
     ? 'デジタル商事株式会社　渋谷駅前サービスセンター'
-    : receipt.vendor;
+    : receipt.vendor || '取引先未入力';
 
   const fromOcr = Boolean(receipt.documentId);
 
@@ -60,18 +60,18 @@ export function M03Register() {
             修正
           </Button>
         </div>
-        {fromOcr && <p className="ocr-hint">読み取った金額です。合計と違う場合は修正してください。</p>}
+        {fromOcr && <p className="ocr-hint">読み取った金額です。違う場合は修正してください。</p>}
       </div>
 
       <div className="ocr-fields">
         <OcrField label="日付" fromOcr={fromOcr}>
-          {formatLongDate(receipt.date)}
+          {receipt.date ? formatLongDate(receipt.date) : '未入力'}
         </OcrField>
         <OcrField label="取引先" fromOcr={fromOcr}>
           {vendor}
         </OcrField>
         <OcrField label="品目" fromOcr={fromOcr}>
-          {receipt.item}
+          {receipt.item || '未入力'}
         </OcrField>
         {receipt.registrationNumber && (
           <OcrField label="登録番号" fromOcr={fromOcr}>
@@ -130,7 +130,11 @@ export function M03Register() {
               setSubmitError(null);
               setSubmitting(true);
               try {
-                await registerActiveReceipt({ vendor });
+                if (!receipt.amountYen || receipt.amountYen <= 0) {
+                  navigate('/m/amount');
+                  return;
+                }
+                await registerActiveReceipt({ vendor: receipt.vendor || vendor });
                 navigate('/m/done');
               } catch {
                 setSubmitError('登録できませんでした。通信を確認して、もう一度お試しください。');

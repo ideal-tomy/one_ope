@@ -9,12 +9,15 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  accountIdToName,
   accountNameToId,
   isBackendAvailable,
   patchReceiptCorrections,
   registerReceiptDocument,
   uploadReceipt,
+  waitForReceiptOcr,
   type DocumentUploadResponse,
+  type ReceiptProposal,
 } from './receiptApi';
 import { fetchStatementLines } from './statementApi';
 import { createInitialState, createMouseReceiptDraft } from './seed';
@@ -39,6 +42,7 @@ type DemoContextValue = {
   startCapture: (unreadableAmount?: boolean) => void;
   ingestUploadResponse: (response: DocumentUploadResponse, previewUrl?: string) => void;
   uploadAndStart: (file: File) => Promise<void>;
+  waitForActiveOcr: () => Promise<void>;
   syncStatementLinesFromApi: () => Promise<void>;
   pendingCount: number;
   unreconciledCount: number;
@@ -51,22 +55,37 @@ function pendingTransactions(transactions: Transaction[]) {
   return transactions.filter((t) => t.status === '要確認');
 }
 
-function draftFromUpload(res: DocumentUploadResponse, previewUrl?: string): ReceiptDraft {
+function todayIso() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function draftFromProposal(
+  documentId: string,
+  proposals: ReceiptProposal,
+  previewUrl: string | undefined,
+  status: string,
+): ReceiptDraft {
+  const amountYen = proposals.amountYen ?? 0;
   return {
-    id: res.documentId,
-    documentId: res.documentId,
-    idempotencyKey: `doc-${res.documentId}`,
-    date: res.proposals.transactionDate,
-    vendor: res.proposals.vendorName,
-    amountYen: res.proposals.amountYen,
-    item: res.proposals.itemSummary,
+    id: documentId,
+    documentId,
+    idempotencyKey: `doc-${documentId}`,
+    date: proposals.transactionDate || todayIso(),
+    vendor: proposals.vendorName || '',
+    amountYen,
+    item: proposals.itemSummary || '',
     usage: '仕事用',
     paymentSource: '法人カード',
-    account: '消耗品費',
-    unreadableAmount: false,
-    registrationNumber: res.proposals.registrationNumber,
+    account: accountIdToName(proposals.accountHint),
+    unreadableAmount: !proposals.amountYen,
+    registrationNumber: proposals.registrationNumber ?? undefined,
     previewUrl,
+    ocrStatus: status,
   };
+}
+
+function draftFromUpload(res: DocumentUploadResponse, previewUrl?: string): ReceiptDraft {
+  return draftFromProposal(res.documentId, res.proposals, previewUrl, res.status);
 }
 
 export function DemoProvider({ children }: { children: ReactNode }) {
@@ -232,6 +251,30 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
+  const waitForActiveOcr = useCallback(async () => {
+    const current = stateRef.current.activeReceipt;
+    if (!current?.documentId) return;
+    if (current.ocrStatus && current.ocrStatus !== 'processing') return;
+    const detail = await waitForReceiptOcr(current.documentId);
+    const status = detail.status === 'processing' ? 'needs_review' : detail.status;
+    setState((prev) => {
+      if (!prev.activeReceipt || prev.activeReceipt.documentId !== current.documentId) return prev;
+      return {
+        ...prev,
+        activeReceipt: {
+          ...draftFromProposal(
+            current.documentId!,
+            detail.proposals,
+            prev.activeReceipt.previewUrl,
+            status,
+          ),
+          usage: prev.activeReceipt.usage,
+          paymentSource: prev.activeReceipt.paymentSource,
+        },
+      };
+    });
+  }, []);
+
   const syncStatementLinesFromApi = useCallback(async () => {
     if (!(await isBackendAvailable())) return;
     const lines = await fetchStatementLines();
@@ -280,6 +323,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       startCapture,
       ingestUploadResponse,
       uploadAndStart,
+      waitForActiveOcr,
       syncStatementLinesFromApi,
       pendingCount: pending.length,
       unreconciledCount: unreconciled.length,
@@ -298,6 +342,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       startCapture,
       ingestUploadResponse,
       uploadAndStart,
+      waitForActiveOcr,
       syncStatementLinesFromApi,
       pending,
       unreconciled,

@@ -18,6 +18,7 @@ export type ReceiptDraft = {
   previewUrl?: string;
   idempotencyKey?: string;
   registrationNumber?: string;
+  ocrStatus?: 'processing' | 'needs_review' | 'registered' | string;
 };
 
 export type LastRegistration = {

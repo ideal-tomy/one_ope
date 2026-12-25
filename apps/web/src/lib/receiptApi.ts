@@ -1,16 +1,33 @@
+export type ReceiptProposal = {
+  vendorName: string | null;
+  transactionDate: string | null;
+  amountYen: number | null;
+  taxYen: number | null;
+  registrationNumber: string | null;
+  itemSummary: string | null;
+  accountHint: string;
+};
+
 export type DocumentUploadResponse = {
   ok: boolean;
   documentId: string;
+  jobId?: string;
   status: string;
-  proposals: {
-    vendorName: string;
-    transactionDate: string;
-    amountYen: number;
-    taxYen: number;
-    registrationNumber: string;
-    itemSummary: string;
-    accountHint: string;
+  proposals: ReceiptProposal;
+};
+
+export type DocumentDetailResponse = {
+  document: {
+    id: string;
+    status: string;
+    vendor_name: string | null;
+    transaction_date: string | null;
+    amount_yen: number | null;
+    item_summary: string | null;
+    registration_number: string | null;
   };
+  status: string;
+  proposals: ReceiptProposal;
 };
 
 const ACCOUNT_IDS: Record<string, string> = {
@@ -19,8 +36,17 @@ const ACCOUNT_IDS: Record<string, string> = {
   事務用品費: 'acc-supplies',
 };
 
+const ACCOUNT_NAMES: Record<string, string> = {
+  'acc-supplies': '消耗品費',
+};
+
 export function accountNameToId(name: string) {
   return ACCOUNT_IDS[name] ?? 'acc-supplies';
+}
+
+export function accountIdToName(id: string | null | undefined) {
+  if (!id) return '消耗品費';
+  return ACCOUNT_NAMES[id] ?? '消耗品費';
 }
 
 export async function uploadReceipt(file: File): Promise<DocumentUploadResponse> {
@@ -35,6 +61,25 @@ export async function uploadReceipt(file: File): Promise<DocumentUploadResponse>
     throw new Error('領収書の送信に失敗しました');
   }
   return res.json() as Promise<DocumentUploadResponse>;
+}
+
+export async function fetchReceiptDocument(documentId: string): Promise<DocumentDetailResponse> {
+  const res = await fetch(`/api/documents/${documentId}`, { credentials: 'include' });
+  if (!res.ok) {
+    throw new Error('読取結果を取得できません');
+  }
+  return res.json() as Promise<DocumentDetailResponse>;
+}
+
+export async function waitForReceiptOcr(documentId: string, tries = 40): Promise<DocumentDetailResponse> {
+  for (let i = 0; i < tries; i += 1) {
+    const detail = await fetchReceiptDocument(documentId);
+    if (detail.status !== 'processing') {
+      return detail;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  return fetchReceiptDocument(documentId);
 }
 
 export async function patchReceiptCorrections(
@@ -71,7 +116,7 @@ export async function registerReceiptDocument(
   });
   const body = await res.json();
   if (!res.ok || !body.ok) {
-    throw new Error('登録に失敗しました');
+    throw new Error(body.message || '登録に失敗しました');
   }
   return body as { ok: true; entryId: string; amountYen: number; duplicate?: boolean };
 }

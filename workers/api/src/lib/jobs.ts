@@ -2,11 +2,13 @@ import type { AppEnv } from '../env';
 import { DEMO_COMPANY_ID, ownsR2Key } from './company';
 import { MOCK_MAILBOX } from './gmailMailbox';
 import { sha256Hex } from './hash';
+import { processOcrJob } from './ocr';
 import { buildStoreZip } from './zip';
 
 export type JobMessage =
   | { type: 'gmail_sync'; jobId: string; companyId: string }
-  | { type: 'zip_export'; jobId: string; companyId: string; exportId: string };
+  | { type: 'zip_export'; jobId: string; companyId: string; exportId: string }
+  | { type: 'ocr'; jobId: string; companyId: string; documentId: string };
 
 type GmailConnection = {
   status: string;
@@ -385,6 +387,10 @@ export async function handleJobMessage(
   }
   if (message.type === 'gmail_sync') {
     await processGmailSync(env, message.jobId, message.companyId);
+    return;
+  }
+  if (message.type === 'ocr') {
+    await processOcrJob(env, message.jobId, message.documentId);
     return;
   }
   await processZipExport(env, message.jobId, message.companyId, message.exportId);

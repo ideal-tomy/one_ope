@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { RegistrationSteps } from '../../components/mobile/RegistrationSteps';
 import { Button } from '../../components/ui/Button';
@@ -6,8 +7,29 @@ import { useDemo } from '../../lib/demoStore';
 
 export function M02CaptureConfirm() {
   const navigate = useNavigate();
-  const { state } = useDemo();
+  const { state, waitForActiveOcr } = useDemo();
   const receipt = state.activeReceipt;
+  const [waiting, setWaiting] = useState(receipt?.ocrStatus === 'processing');
+  const [ocrError, setOcrError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!receipt?.documentId || receipt.ocrStatus !== 'processing') {
+      setWaiting(false);
+      return;
+    }
+    let cancelled = false;
+    setWaiting(true);
+    void waitForActiveOcr()
+      .catch(() => {
+        if (!cancelled) setOcrError('読み取れませんでした。内容は手で直せます。');
+      })
+      .finally(() => {
+        if (!cancelled) setWaiting(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [receipt?.documentId, receipt?.ocrStatus, waitForActiveOcr]);
 
   if (!receipt) {
     return (
@@ -24,7 +46,12 @@ export function M02CaptureConfirm() {
   return (
     <>
       <RegistrationSteps current={2} />
-      <p className="muted">文字が読めるか確かめてください。</p>
+      <p className="muted">{waiting ? '読み取っています' : '文字が読めるか確かめてください。'}</p>
+      {ocrError && (
+        <div className="error-banner" role="alert">
+          {ocrError}
+        </div>
+      )}
 
       {receipt.previewUrl ? (
         <img
@@ -59,11 +86,12 @@ export function M02CaptureConfirm() {
         </Button>
         <Button
           fullWidth
+          disabled={waiting}
           onClick={() =>
             navigate(receipt.unreadableAmount ? '/m/amount' : '/m/confirm')
           }
         >
-          内容を確認する
+          {waiting ? '読み取っています' : '内容を確認する'}
         </Button>
       </div>
     </>

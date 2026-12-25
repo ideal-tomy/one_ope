@@ -35,6 +35,10 @@
       }
     ]
   },
+  "ai": {
+    "binding": "AI",
+    "remote": true
+  },
   "vars": {
     "APP_ENV": "demo",
     "COMPANY_NAME": "ideal"
