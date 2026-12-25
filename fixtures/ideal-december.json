@@ -1,0 +1,35 @@
+{
+  "companyName": "ideal",
+  "periodLabel": "2026年12月",
+  "opening": {
+    "cashYen": 1000000,
+    "capitalYen": 1000000
+  },
+  "paymentSources": ["法人カード", "個人カード", "会社の現金", "自分の現金"],
+  "accountCandidates": ["消耗品費", "備品費", "事務用品費"],
+  "recentTransactions": [
+    {
+      "id": "tx-mouse",
+      "date": "2026-12-12",
+      "vendor": "デジタル商事",
+      "amountYen": 4400,
+      "status": "要確認",
+      "kind": "expense",
+      "account": "消耗品費",
+      "item": "ワイヤレスマウス",
+      "paymentSource": "法人カード",
+      "hasReceipt": true
+    }
+  ],
+  "statementLines": [
+    {
+      "id": "stmt-card-4400",
+      "date": "2026-12-28",
+      "vendor": "デジタル商事",
+      "amountYen": -4400,
+      "accountLabel": "法人カード",
+      "matchedTransactionId": null
+    }
+  ],
+  "ledgerLines": []
+}

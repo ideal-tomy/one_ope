@@ -1,0 +1,42 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "one-ope-demo",
+  "main": "workers/api/src/index.ts",
+  "compatibility_date": "2025-12-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "apps/web/dist",
+    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "r2_buckets": [
+    {
+      "binding": "BUCKET",
+      "bucket_name": "one-ope-documents"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "one-ope-demo",
+      "database_id": "c6d18684-bea1-41f0-aca6-2cedf4962704",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "queues": {
+    "producers": [{ "binding": "JOBS", "queue": "one-ope-jobs-demo" }],
+    "consumers": [
+      {
+        "queue": "one-ope-jobs-demo",
+        "max_batch_size": 5,
+        "max_batch_timeout": 1,
+        "max_retries": 3
+      }
+    ]
+  },
+  "vars": {
+    "APP_ENV": "demo",
+    "COMPANY_NAME": "ideal"
+  }
+}

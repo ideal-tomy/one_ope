@@ -1,0 +1,26 @@
+{
+  "name": "one-ope",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "apps/web",
+    "workers/api"
+  ],
+  "scripts": {
+    "dev": "npm run build && wrangler dev",
+    "dev:web": "npm run dev -w @one-ope/web",
+    "build": "npm run build -w @one-ope/web",
+    "preview": "npm run preview -w @one-ope/web",
+    "typecheck": "npm run typecheck -w @one-ope/web && npm run typecheck -w @one-ope/api",
+    "db:migrate:local": "wrangler d1 migrations apply one-ope-demo --local",
+    "db:migrate:remote": "wrangler d1 migrations apply one-ope-demo --remote",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.14.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

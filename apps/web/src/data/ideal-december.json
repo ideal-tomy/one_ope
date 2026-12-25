@@ -1,0 +1,99 @@
+{
+  "companyName": "ideal",
+  "periodLabel": "2026年12月",
+  "opening": {
+    "cashYen": 1000000,
+    "capitalYen": 1000000
+  },
+  "paymentSources": ["法人カード", "個人カード", "会社の現金", "自分の現金"],
+  "accountCandidates": ["消耗品費", "備品費", "事務用品費"],
+  "recentTransactions": [
+    {
+      "id": "tx-mouse",
+      "date": "2026-12-12",
+      "vendor": "デジタル商事",
+      "amountYen": 4400,
+      "status": "要確認",
+      "kind": "expense",
+      "account": "消耗品費",
+      "item": "ワイヤレスマウス",
+      "paymentSource": "法人カード",
+      "hasReceipt": true
+    },
+    {
+      "id": "tx-aoba-in",
+      "date": "2026-12-20",
+      "vendor": "青葉商事",
+      "amountYen": 110000,
+      "status": "入金済",
+      "kind": "income",
+      "hasReceipt": false
+    },
+    {
+      "id": "tx-aoba-inv",
+      "date": "2026-12-10",
+      "vendor": "青葉商事",
+      "amountYen": 110000,
+      "status": "請求済",
+      "kind": "invoice",
+      "hasReceipt": false
+    }
+  ],
+  "statementLines": [
+    {
+      "id": "stmt-mouse",
+      "date": "2026-12-28",
+      "vendor": "デジタル商事",
+      "amountYen": 4400,
+      "accountLabel": "法人カード",
+      "matchedTransactionId": null
+    },
+    {
+      "id": "stmt-book",
+      "date": "2026-12-21",
+      "vendor": "山手書店",
+      "amountYen": 2200,
+      "accountLabel": "法人カード",
+      "matchedTransactionId": null
+    },
+    {
+      "id": "stmt-taxi",
+      "date": "2026-12-18",
+      "vendor": "港タクシー",
+      "amountYen": 1800,
+      "accountLabel": "法人カード",
+      "matchedTransactionId": "tx-taxi"
+    },
+    {
+      "id": "stmt-stationery",
+      "date": "2026-12-15",
+      "vendor": "青空文具",
+      "amountYen": 880,
+      "accountLabel": "法人カード",
+      "matchedTransactionId": "tx-stationery"
+    },
+    {
+      "id": "stmt-print",
+      "date": "2026-12-10",
+      "vendor": "中央印刷",
+      "amountYen": 5500,
+      "accountLabel": "法人カード",
+      "matchedTransactionId": "tx-print"
+    }
+  ],
+  "ledgerLines": [
+    {
+      "id": "led-mouse",
+      "date": "2026-12-12",
+      "summary": "ワイヤレスマウス購入",
+      "vendor": "デジタル商事",
+      "counterAccount": "未払金",
+      "debitYen": 4400,
+      "creditYen": 0,
+      "balanceYen": 4400,
+      "account": "消耗品費",
+      "transactionId": "tx-mouse",
+      "hasReceipt": true
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+node_modules/
+.wrangler/
+.dev.vars
+.env
+.env.*
+!.env.example
+
+apps/web/dist/
+dist/
+*.log
+.DS_Store
+Thumbs.db
+
+# Editor / local
+.idea/
+.vscode/*
+!.vscode/extensions.json

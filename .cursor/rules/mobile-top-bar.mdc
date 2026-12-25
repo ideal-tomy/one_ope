@@ -1,0 +1,37 @@
+---
+description: スマホ上部は1行の道具帯にし、戻ると見出しを同じ行に置く
+globs: apps/web/src/**/*.{tsx,css}
+alwaysApply: true
+---
+
+# スマホ上部バー
+
+対象は `one_ope` の `/m/*`。見た目の手本に他アプリの大きな空きやカード格子を使わない。
+
+## 不合格
+
+- 戻るの下に `ideal` の専用行がある
+- 上部バーと本文で同じ見出しが二重にある
+- 361px で上部バーの高さが 56px を超える
+- 戻る行だけ 48px の塊にして、その下へ会社名や見出しを積む
+
+## 合格
+
+- 1行に戻る（またはホーム）と画面名を置く
+- 会社名 `ideal` は `/m/home` だけ。同じ行の右端でよい
+- タップ領域は 48px。見た目のバーは 56px 以下
+- 見出しは `MobileShell` が出す。各ページで `h1.page-title` を重ねない
+- このアプリは `BrowserRouter` なので、画面名はパス対応表で決める。`useMatches` は使わない
+
+```tsx
+// NG: 戻る、会社名、見出しを縦に積む
+<Link className="mobile-back">ホーム</Link>
+<div>ideal</div>
+<h1>設定</h1>
+
+// OK: 1行
+<header className="mobile-header">
+  <Link className="mobile-back">ホーム</Link>
+  <h1>設定</h1>
+</header>
+```
