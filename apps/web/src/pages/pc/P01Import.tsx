@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { useDemo } from '../../lib/demoStore';
-import { formatShortDate, formatYen } from '../../lib/format';
+import { formatListDate, formatYen } from '../../lib/format';
 import { isBackendAvailable } from '../../lib/receiptApi';
 import {
   confirmImport,
@@ -34,7 +34,7 @@ export function P01Import() {
     try {
       if (!(await isBackendAvailable())) {
         setPreview(null);
-        setError('APIに接続できません。`npm run dev` で起動してください。');
+        setError('接続できませんでした。');
         return;
       }
       setPreview(await previewImport(file, bankAccountId));
@@ -103,10 +103,7 @@ export function P01Import() {
         <Button variant="secondary" disabled={busy} onClick={() => fileRef.current?.click()}>
           CSVファイルを選ぶ
         </Button>
-        <p className="muted">
-          サンプル: <code>fixtures/card-202612-utf8.csv</code>、
-          <code>fixtures/bank-202612-utf8.csv</code>（UTF-8 / CP932 自動判定）
-        </p>
+        <p className="muted">銀行かカードのCSVを選びます。</p>
 
         {preview && (
           <>
@@ -119,7 +116,7 @@ export function P01Import() {
               <ul className="muted" style={{ margin: '8px 0', paddingLeft: 20 }}>
                 {preview.previewRows.map((row) => (
                   <li key={row.rowNo}>
-                    {formatShortDate(row.date)} {row.vendor} {formatYen(row.amountYen)}
+                    {formatListDate(row.date)} {row.vendor} {formatYen(row.amountYen)}
                   </li>
                 ))}
               </ul>

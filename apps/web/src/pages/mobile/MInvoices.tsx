@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '../../components/ui/Button';
-import { formatShortDate, formatYen } from '../../lib/format';
+import { formatListDate, formatYen, todayIso } from '../../lib/format';
 import {
   fetchInvoices,
   issueInvoice,
@@ -74,7 +74,7 @@ export function MInvoices() {
             <span>
               <strong>{row.customer_name}</strong>
               <div className="tx-row-meta">
-                {row.sales_date ? formatShortDate(row.sales_date) : '—'}　
+                {row.sales_date ? formatListDate(row.sales_date) : '—'}　
                 {STATUS_LABEL[row.status] ?? row.status}
               </div>
             </span>
@@ -87,7 +87,7 @@ export function MInvoices() {
         <section className="panel stack-8" style={{ marginTop: 16 }}>
           <strong>{selected.customer_name}</strong>
           <p className="muted">
-            期日 {selected.due_date ? formatShortDate(selected.due_date) : '—'}
+            期日 {selected.due_date ? formatListDate(selected.due_date) : '—'}
           </p>
           <p>合計 {formatYen(selected.total_yen)}</p>
           {nextAction === 'sales' && (
@@ -99,7 +99,7 @@ export function MInvoices() {
                   await recognizeSales(
                     selected.id,
                     `sales-${selected.id}`,
-                    selected.sales_date ?? '2026-12-10',
+                    selected.sales_date ?? todayIso(),
                   );
                   setMessage('売上を計上しました（売掛金／売上高）。');
                 })
@@ -116,7 +116,7 @@ export function MInvoices() {
                 void run(async () => {
                   await receivePayment(selected.id, {
                     idempotencyKey: `recv-${selected.id}`,
-                    receivedDate: '2026-12-20',
+                    receivedDate: todayIso(),
                     amountYen: selected.total_yen,
                   });
                   setMessage('入金を登録しました（普通預金／売掛金）。');

@@ -59,7 +59,7 @@
 
 .field-row {
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
+  grid-template-columns: 64px minmax(0, 1fr);
   gap: var(--space-2);
   padding: var(--space-2) 0;
   border-bottom: 1px solid var(--border);
@@ -69,6 +69,8 @@
 .field-row-label {
   color: var(--text);
   font-size: var(--font-small);
+  word-break: keep-all;
+  white-space: nowrap;
 }
 
 .field-row-value {
@@ -290,7 +292,7 @@
 .tx-row {
   position: relative;
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr) auto;
+  grid-template-columns: 80px minmax(0, 1fr) auto;
   gap: var(--space-2);
   align-items: center;
   min-height: var(--row-min);
@@ -525,8 +527,14 @@
   white-space: nowrap;
 }
 
-.kv-row dd.kv-scroll {
+.kv-row dd.kv-scroll,
+.kv-row dd.kv-edit {
   overflow: visible;
+  white-space: normal;
+}
+
+.kv-row .field-input {
+  margin-top: 0;
 }
 
 .kv-scroll {
@@ -953,6 +961,25 @@ button.tx-row::before {
 
 .home-primary-label .home-icon {
   stroke: var(--on-primary);
+}
+
+.capture-alt-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.capture-alt-row .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 0 var(--space-2);
+  text-align: center;
+  text-decoration: none;
+  word-break: keep-all;
+  white-space: nowrap;
 }
 
 .field-input {

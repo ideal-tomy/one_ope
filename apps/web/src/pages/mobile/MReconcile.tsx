@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useDemo } from '../../lib/demoStore';
-import { formatShortDate, formatYen } from '../../lib/format';
+import { formatListDate, formatYen } from '../../lib/format';
 import {
   createMatch,
   fetchMatchCandidates,
@@ -103,7 +103,7 @@ export function MReconcile() {
             <span>
               <strong>{line.vendor}</strong>
               <div className="tx-row-meta">
-                {formatShortDate(line.date)}　{line.accountLabel}
+                {formatListDate(line.date)}　{line.accountLabel}
               </div>
             </span>
             <span>
@@ -118,7 +118,7 @@ export function MReconcile() {
         <section className="panel stack-8" style={{ marginTop: 16 }}>
           <div className="muted">{selected.amountYen < 0 ? '銀行明細' : 'カード明細'}</div>
           <div>
-            {formatShortDate(selected.date)} {selected.vendor}
+            {formatListDate(selected.date)} {selected.vendor}
           </div>
           <div className="amount-inline">{formatYen(selected.amountYen)}</div>
           <div className="muted">{selected.accountLabel}</div>

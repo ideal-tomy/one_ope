@@ -1,35 +1,54 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
-import { FieldRow } from '../../components/ui/FieldRow';
+import { todayIso } from '../../lib/format';
 import { isBackendAvailable } from '../../lib/receiptApi';
 import { createInvoice, recognizeSales } from '../../lib/invoiceApi';
 
 export function M08Sales() {
-  const navigate = useNavigate();
+  const [customerName, setCustomerName] = useState('');
+  const [salesDate, setSalesDate] = useState(todayIso);
+  const [dueDate, setDueDate] = useState(todayIso);
+  const [description, setDescription] = useState('');
+  const [amountText, setAmountText] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const registerSales = async () => {
+    const amountYen = Math.round(Number(amountText));
+    if (!customerName.trim()) {
+      setError('取引先を入力してください。');
+      return;
+    }
+    if (!salesDate) {
+      setError('売上日を入力してください。');
+      return;
+    }
+    if (!Number.isFinite(amountYen) || amountYen <= 0) {
+      setError('金額を入力してください。');
+      return;
+    }
     setBusy(true);
+    setError(null);
     setMessage(null);
     try {
       if (!(await isBackendAvailable())) {
-        setMessage('APIに接続できません。`npm run dev` で起動してください。');
+        setError('接続できませんでした。');
         return;
       }
       const { invoiceId } = await createInvoice({
-        customerName: '青葉商事',
-        salesDate: '2026-12-10',
-        invoiceDate: '2026-12-10',
-        dueDate: '2026-12-20',
+        customerName: customerName.trim(),
+        salesDate,
+        invoiceDate: salesDate,
+        dueDate: dueDate || salesDate,
         bankAccountId: 'bank-main',
-        lines: [{ description: 'サイト制作', amountYen: 110_000, taxYen: 10_000 }],
+        lines: [{ description: description.trim() || '売上', amountYen }],
       });
-      await recognizeSales(invoiceId, `m-sales-${invoiceId}`, '2026-12-10');
-      setMessage('売上を計上しました。請求書の発行は仕訳に含めていません。');
+      await recognizeSales(invoiceId, `m-sales-${invoiceId}`, salesDate);
+      setMessage('売上を計上しました。請求書の発行は別の操作です。');
     } catch {
-      setMessage('登録に失敗しました。');
+      setError('登録に失敗しました。');
     } finally {
       setBusy(false);
     }
@@ -37,24 +56,78 @@ export function M08Sales() {
 
   return (
     <>
-      <p className="muted">売上計上と請求書発行は分けます。</p>
-      <FieldRow label="取引先">青葉商事</FieldRow>
-      <FieldRow label="売上日">2026年12月10日</FieldRow>
-      <FieldRow label="内容">サイト制作</FieldRow>
-      <FieldRow label="売上金額">
-        <span className="amount-inline">110,000円</span>
-      </FieldRow>
-      <FieldRow label="入金状況">未入金（入金は別操作）</FieldRow>
-      <FieldRow label="支払期日">2026年12月20日</FieldRow>
-      <p className="muted">請求書の発行は別操作です。</p>
+      <div className="field-row">
+        <div className="field-row-label">取引先</div>
+        <div className="field-row-value">
+          <input
+            className="field-input"
+            type="text"
+            value={customerName}
+            onChange={(e) => setCustomerName(e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="field-row">
+        <div className="field-row-label">売上日</div>
+        <div className="field-row-value">
+          <input
+            className="field-input"
+            type="date"
+            value={salesDate}
+            onChange={(e) => setSalesDate(e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="field-row">
+        <div className="field-row-label">内容</div>
+        <div className="field-row-value">
+          <input
+            className="field-input"
+            type="text"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="field-row">
+        <div className="field-row-label">金額</div>
+        <div className="field-row-value">
+          <input
+            className="field-input"
+            type="number"
+            inputMode="numeric"
+            value={amountText}
+            onChange={(e) => setAmountText(e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="field-row">
+        <div className="field-row-label">支払期日</div>
+        <div className="field-row-value">
+          <input
+            className="field-input"
+            type="date"
+            value={dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
+          />
+        </div>
+      </div>
+      <p className="muted">入金と請求書の発行は、計上のあとで行います。</p>
+      {error && (
+        <div className="error-banner" role="alert">
+          {error}
+        </div>
+      )}
       {message && <p>{message}</p>}
-      <div className="stack-8" style={{ marginTop: 16 }}>
+      <div style={{ marginTop: 16 }}>
         <Button fullWidth disabled={busy} onClick={() => void registerSales()}>
-          {busy ? '登録しています…' : '売上を計上する'}
+          {busy ? '登録しています' : '売上を計上する'}
         </Button>
-        <Button variant="secondary" fullWidth onClick={() => navigate('/m/invoices')}>
-          請求書を発行
-        </Button>
+      </div>
+      <div className="text-link-row">
+        <Link to="/m/invoices" className="text-link">
+          請求書を見る
+        </Link>
       </div>
     </>
   );

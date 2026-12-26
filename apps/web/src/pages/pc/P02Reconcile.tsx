@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { ReceiptPreview } from '../../components/ui/ReceiptPreview';
 import { useDemo } from '../../lib/demoStore';
 import type { StatementLine, Transaction } from '../../lib/types';
-import { formatShortDate, formatYen } from '../../lib/format';
+import { formatListDate, formatYen } from '../../lib/format';
 import {
   createMatch,
   fetchMatchCandidates,
@@ -14,8 +13,7 @@ import {
 
 type Tab = 'unmatched' | 'matched' | 'all';
 
-export function P02Reconcile({ variant = 'a' }: { variant?: 'a' | 'b' }) {
-  const navigate = useNavigate();
+export function P02Reconcile() {
   const { state, syncStatementLinesFromApi } = useDemo();
   const [tab, setTab] = useState<Tab>('unmatched');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -66,7 +64,6 @@ export function P02Reconcile({ variant = 'a' }: { variant?: 'a' | 'b' }) {
       } else {
         setMessage('紐付ける仕訳がありません。');
       }
-      if (variant === 'b') navigate('/pc/ledger');
     } catch {
       setMessage('紐付けに失敗しました。金額と候補を確認してください。');
     } finally {
@@ -96,7 +93,7 @@ export function P02Reconcile({ variant = 'a' }: { variant?: 'a' | 'b' }) {
 
   return (
     <>
-      <h2 className="page-title">明細照合{variant === 'b' ? '（B案）' : ''}</h2>
+      <h2 className="page-title">明細照合</h2>
       <div className="muted" style={{ marginBottom: 8 }}>
         ideal　法人カード・普通預金（2026年12月）
       </div>
@@ -116,14 +113,12 @@ export function P02Reconcile({ variant = 'a' }: { variant?: 'a' | 'b' }) {
 
       {message && <p className="muted">{message}</p>}
 
-      <div className={variant === 'b' ? 'panel stack-16' : 'pc-split'}>
-        {variant !== 'b' && (
-          <StatementTable
-            lines={lines}
-            selectedId={selected?.id}
-            onSelect={(id) => setSelectedId(id)}
-          />
-        )}
+      <div className="pc-split">
+        <StatementTable
+          lines={lines}
+          selectedId={selected?.id}
+          onSelect={(id) => setSelectedId(id)}
+        />
         {selected && (
           <ReconcileDetail
             selected={selected}
@@ -135,11 +130,6 @@ export function P02Reconcile({ variant = 'a' }: { variant?: 'a' | 'b' }) {
           />
         )}
       </div>
-      {variant === 'a' && (
-        <p className="muted" style={{ marginTop: 8 }}>
-          <Link to="/pc/reconcile-b">B案の比較画面へ</Link>
-        </p>
-      )}
     </>
   );
 }
@@ -171,7 +161,7 @@ function StatementTable({
             onClick={() => onSelect(line.id)}
             style={{ cursor: 'pointer' }}
           >
-            <td>{formatShortDate(line.date)}</td>
+            <td>{formatListDate(line.date)}</td>
             <td>{line.vendor}</td>
             <td className="amount-cell">{formatYen(line.amountYen)}</td>
             <td>
@@ -239,8 +229,8 @@ function ReconcileDetail({
         <tbody>
           <tr>
             <td>日付</td>
-            <td>{formatShortDate(selected.date)}</td>
-            <td>{tx ? formatShortDate(tx.date) : '—'}</td>
+            <td>{formatListDate(selected.date)}</td>
+            <td>{tx ? formatListDate(tx.date) : '—'}</td>
           </tr>
           <tr>
             <td>金額</td>

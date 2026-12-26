@@ -214,10 +214,13 @@ invoices.post('/:invoiceId/recognize-sales', async (c) => {
   const invoiceId = c.req.param('invoiceId');
   const body = await c.req.json<{ idempotencyKey: string; periodId?: string; entryDate?: string }>();
 
-  const inv = await c.env.DB.prepare(`SELECT id, sales_date, sales_journal_entry_id, status FROM invoices WHERE id = ?`)
+  const inv = await c.env.DB.prepare(
+    `SELECT id, customer_name, sales_date, sales_journal_entry_id, status FROM invoices WHERE id = ?`,
+  )
     .bind(invoiceId)
     .first<{
       id: string;
+      customer_name: string;
       sales_date: string | null;
       sales_journal_entry_id: string | null;
       status: string;
@@ -264,7 +267,7 @@ invoices.post('/:invoiceId/recognize-sales', async (c) => {
     c.env.DB.prepare(
       `INSERT INTO journal_entries (id, period_id, entry_date, status, memo)
        VALUES (?, ?, ?, 'posted', ?)`,
-    ).bind(entryId, periodId, entryDate, `売上 ${invoiceId.slice(0, 8)}`),
+    ).bind(entryId, periodId, entryDate, inv.customer_name),
     c.env.DB.prepare(
       `INSERT INTO journal_lines (id, entry_id, line_no, account_id, debit_yen, credit_yen, description)
        VALUES (?, ?, 1, 'acc-ar', ?, 0, '売掛金')`,
@@ -302,10 +305,10 @@ invoices.post('/:invoiceId/receive-payment', async (c) => {
   }>();
 
   const inv = await c.env.DB.prepare(
-    `SELECT sales_journal_entry_id, status FROM invoices WHERE id = ?`,
+    `SELECT sales_journal_entry_id, status, customer_name FROM invoices WHERE id = ?`,
   )
     .bind(invoiceId)
-    .first<{ sales_journal_entry_id: string | null; status: string }>();
+    .first<{ sales_journal_entry_id: string | null; status: string; customer_name: string }>();
 
   if (!inv?.sales_journal_entry_id) {
     return c.json({ ok: false, error: 'sales_not_recognized' }, 400);
@@ -377,7 +380,7 @@ invoices.post('/:invoiceId/receive-payment', async (c) => {
     c.env.DB.prepare(
       `INSERT INTO journal_entries (id, period_id, entry_date, status, memo)
        VALUES (?, ?, ?, 'posted', ?)`,
-    ).bind(entryId, periodId, body.receivedDate, `入金 ${invoiceId.slice(0, 8)}`),
+    ).bind(entryId, periodId, body.receivedDate, `入金 ${inv.customer_name}`),
     ...lineStatements,
     c.env.DB.prepare(
       `INSERT INTO receipts (id, invoice_id, received_date, amount_yen, fee_yen, journal_entry_id)

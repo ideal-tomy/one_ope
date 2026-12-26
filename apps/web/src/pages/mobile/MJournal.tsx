@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fetchJournalEntries, type JournalEntry, type JournalLine } from '../../lib/booksApi';
-import { formatShortDate, formatYen } from '../../lib/format';
+import { formatListDate, formatYen, journalTitle } from '../../lib/format';
 
 export function MJournal() {
   const [entries, setEntries] = useState<JournalEntry[]>([]);
@@ -39,9 +39,9 @@ export function MJournal() {
         const documentId = entryLines.find((line) => line.document_id)?.document_id;
         return (
           <div key={entry.id} className="tx-row tx-row-2">
-            <span>{formatShortDate(entry.entry_date)}</span>
+            <span>{formatListDate(entry.entry_date)}</span>
             <span className="tx-row-main">
-              {entry.memo || entryLines[0]?.name || '仕訳'}
+              {journalTitle(entry.memo, entryLines.find((line) => line.debit_yen)?.description || entryLines[0]?.name || '仕訳')}
               <span className="tx-row-meta">
                 {entryLines.map((line) => line.name).join(' / ')}
                 {documentId ? (

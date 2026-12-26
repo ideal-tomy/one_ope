@@ -20,8 +20,8 @@ export function PcRoutes() {
         <Route path="home" element={<PHome />} />
         <Route path="import" element={<P01Import />} />
         <Route path="search" element={<PSearch />} />
-        <Route path="reconcile" element={<P02Reconcile variant="a" />} />
-        <Route path="reconcile-b" element={<P02Reconcile variant="b" />} />
+        <Route path="reconcile" element={<P02Reconcile />} />
+        <Route path="reconcile-b" element={<Navigate to="/pc/reconcile" replace />} />
         <Route path="ledger" element={<P03Ledger />} />
         <Route path="statements" element={<P04Statements />} />
         <Route path="officers" element={<POfficers />} />

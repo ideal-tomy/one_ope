@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '../../components/ui/Button';
-import { formatShortDate, formatYen } from '../../lib/format';
+import { formatListDate, formatYen, todayIso } from '../../lib/format';
 import {
   createInvoice,
   fetchInvoices,
@@ -23,6 +23,11 @@ export function P05Invoices() {
   const [selected, setSelected] = useState<InvoiceSummary | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [customerName, setCustomerName] = useState('');
+  const [salesDate, setSalesDate] = useState(todayIso);
+  const [dueDate, setDueDate] = useState(todayIso);
+  const [description, setDescription] = useState('');
+  const [amountText, setAmountText] = useState('');
 
   const reload = useCallback(async () => {
     const rows = await fetchInvoices();
@@ -31,23 +36,35 @@ export function P05Invoices() {
   }, []);
 
   useEffect(() => {
-    void reload().catch(() => setMessage('APIに接続できません'));
+    void reload().catch(() => setMessage('接続できませんでした。'));
   }, [reload]);
 
-  const createDemo = async () => {
+  const createInvoiceFromForm = async () => {
+    const amountYen = Math.round(Number(amountText));
+    if (!customerName.trim()) {
+      setMessage('取引先を入力してください。');
+      return;
+    }
+    if (!Number.isFinite(amountYen) || amountYen <= 0) {
+      setMessage('金額を入力してください。');
+      return;
+    }
     setBusy(true);
     setMessage(null);
     try {
-      const res = await createInvoice({
-        customerName: '青葉商事',
-        salesDate: '2026-12-10',
-        invoiceDate: '2026-12-10',
-        dueDate: '2026-12-20',
+      await createInvoice({
+        customerName: customerName.trim(),
+        salesDate,
+        invoiceDate: salesDate,
+        dueDate: dueDate || salesDate,
         bankAccountId: 'bank-main',
-        lines: [{ description: 'サイト制作', amountYen: 110_000, taxYen: 10_000 }],
+        lines: [{ description: description.trim() || '売上', amountYen }],
       });
+      setCustomerName('');
+      setDescription('');
+      setAmountText('');
       await reload();
-      setMessage(`請求を作成しました（${res.invoiceId.slice(0, 8)}）`);
+      setMessage('請求を作成しました。');
     } catch {
       setMessage('作成に失敗しました');
     } finally {
@@ -75,9 +92,55 @@ export function P05Invoices() {
         発行だけでは仕訳は増えません。売上計上と入金は、それぞれ別の操作です。
       </p>
 
-      <div className="chip-row" style={{ marginBottom: 16 }}>
-        <Button variant="secondary" disabled={busy} onClick={() => void createDemo()}>
-          青葉商事 11万円を新規作成
+      <div className="panel stack-8" style={{ marginBottom: 16 }}>
+        <label>
+          取引先
+          <input
+            className="field-input"
+            type="text"
+            value={customerName}
+            onChange={(e) => setCustomerName(e.target.value)}
+          />
+        </label>
+        <label>
+          売上日
+          <input
+            className="field-input"
+            type="date"
+            value={salesDate}
+            onChange={(e) => setSalesDate(e.target.value)}
+          />
+        </label>
+        <label>
+          内容
+          <input
+            className="field-input"
+            type="text"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </label>
+        <label>
+          金額
+          <input
+            className="field-input"
+            type="number"
+            inputMode="numeric"
+            value={amountText}
+            onChange={(e) => setAmountText(e.target.value)}
+          />
+        </label>
+        <label>
+          支払期日
+          <input
+            className="field-input"
+            type="date"
+            value={dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
+          />
+        </label>
+        <Button disabled={busy} onClick={() => void createInvoiceFromForm()}>
+          請求を作成
         </Button>
       </div>
 
@@ -102,7 +165,7 @@ export function P05Invoices() {
                 style={{ cursor: 'pointer' }}
               >
                 <td>{row.customer_name}</td>
-                <td>{row.sales_date ? formatShortDate(row.sales_date) : '—'}</td>
+                <td>{row.sales_date ? formatListDate(row.sales_date) : '—'}</td>
                 <td className="amount-cell">{formatYen(row.total_yen)}</td>
                 <td>
                   <span className="badge badge-muted">
@@ -119,7 +182,7 @@ export function P05Invoices() {
             <div>
               <strong>{selected.customer_name}</strong>
               <p className="muted">
-                期日 {selected.due_date ? formatShortDate(selected.due_date) : '—'}
+                期日 {selected.due_date ? formatListDate(selected.due_date) : '—'}
               </p>
             </div>
             <p>合計 {formatYen(selected.total_yen)}</p>
@@ -149,7 +212,7 @@ export function P05Invoices() {
                   await recognizeSales(
                     selected.id,
                     `sales-${selected.id}`,
-                    selected.sales_date ?? '2026-12-10',
+                    selected.sales_date ?? todayIso(),
                   );
                   setMessage('売上を計上しました（売掛金／売上高）。');
                 })
@@ -163,7 +226,7 @@ export function P05Invoices() {
                 void run(async () => {
                   await receivePayment(selected.id, {
                     idempotencyKey: `recv-${selected.id}`,
-                    receivedDate: '2026-12-20',
+                    receivedDate: todayIso(),
                     amountYen: selected.total_yen,
                   });
                   setMessage('入金を登録しました（普通預金／売掛金）。');

@@ -111,11 +111,7 @@ export function SettingsPanel() {
         <h2 className="section-heading">メール取込</h2>
         <p>指定ラベルのメールを取り込みます。</p>
         <FieldRow label="取得待ち">{`${data?.waitingCount ?? 0}件`}</FieldRow>
-        {!data?.oauthConfigured && (
-          <div className="error-banner" role="alert">
-            Googleの設定がまだです。
-          </div>
-        )}
+        {!data?.oauthConfigured && <p>メール取込は、接続の準備ができてから使えます。</p>}
 
         {connections.length === 0 && <p>まだメールがありません。</p>}
 
@@ -232,9 +228,8 @@ export function SettingsPanel() {
       <hr className="divider" />
 
       <section>
-        <h2 className="section-heading">バックアップ</h2>
-        <FieldRow label="状態">未実施</FieldRow>
-        <p>まだ使えません。</p>
+        <h2 className="section-heading">保存</h2>
+        <p>登録した原本はアプリ内に残ります。</p>
       </section>
 
       {message && <p>{message}</p>}

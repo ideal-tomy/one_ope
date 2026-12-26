@@ -155,7 +155,7 @@ documents.post('/manual', async (c) => {
     c.env.DB.prepare(
       `INSERT INTO journal_entries (id, period_id, entry_date, status, memo)
        VALUES (?, ?, ?, 'posted', ?)`,
-    ).bind(entryId, periodId, entryDate, `手入力 ${documentId.slice(0, 8)}`),
+    ).bind(entryId, periodId, entryDate, vendorName),
     c.env.DB.prepare(
       `INSERT INTO journal_lines (id, entry_id, line_no, account_id, debit_yen, credit_yen, description)
        VALUES (?, ?, 1, ?, ?, 0, ?)`,
@@ -402,8 +402,10 @@ documents.post('/:documentId/register', async (c) => {
       400,
     );
   }
+  const vendorName =
+    (body.corrections?.vendorName || doc.vendor_name || '').trim() || '取引先未入力';
   const summary =
-    body.corrections?.itemSummary || doc.item_summary || doc.vendor_name || '領収書';
+    body.corrections?.itemSummary || doc.item_summary || vendorName;
 
   const registerKey = `${body.idempotencyKey}:register`;
   const keyResult = await c.env.DB.prepare(
@@ -423,7 +425,7 @@ documents.post('/:documentId/register', async (c) => {
     c.env.DB.prepare(
       `INSERT INTO journal_entries (id, period_id, entry_date, status, memo)
        VALUES (?, ?, ?, 'posted', ?)`,
-    ).bind(entryId, periodId, entryDate, `領収書 ${documentId.slice(0, 8)}`),
+    ).bind(entryId, periodId, entryDate, vendorName),
     c.env.DB.prepare(
       `INSERT INTO journal_lines (id, entry_id, line_no, account_id, debit_yen, credit_yen, description)
        VALUES (?, ?, 1, ?, ?, 0, ?)`,
@@ -436,8 +438,8 @@ documents.post('/:documentId/register', async (c) => {
       `INSERT INTO document_links (id, document_id, entity_type, entity_id) VALUES (?, ?, 'journal_entry', ?)`,
     ).bind(crypto.randomUUID(), documentId, entryId),
     c.env.DB.prepare(
-      `UPDATE documents SET status = 'registered', amount_yen = ?, updated_at = datetime('now') WHERE id = ?`,
-    ).bind(amount, documentId),
+      `UPDATE documents SET status = 'registered', amount_yen = ?, vendor_name = ?, transaction_date = ?, updated_at = datetime('now') WHERE id = ?`,
+    ).bind(amount, vendorName, entryDate, documentId),
     c.env.DB.prepare(
       `INSERT INTO audit_events (id, company_id, actor_id, action, entity_type, entity_id, after_json)
        VALUES (?, 'co-minato', ?, 'document_registered', 'document', ?, ?)`,

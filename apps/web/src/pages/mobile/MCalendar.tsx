@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fetchExpenses, type ExpenseRow } from '../../lib/api';
 import { fetchOriginalBlob } from '../../lib/collectApi';
-import { formatShortDate, formatYen } from '../../lib/format';
+import { formatListDate, formatYen } from '../../lib/format';
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -27,7 +27,10 @@ export function MCalendar() {
       .then((data) => {
         setRows(data.expenses);
         const latest = data.expenses.find((row) => row.transactionDate)?.transactionDate;
-        if (latest) setMonth(latest.slice(0, 7));
+        if (latest) {
+          setMonth(latest.slice(0, 7));
+          setSelected(latest);
+        }
       })
       .catch(() => setError('カレンダーを読めませんでした。'));
   }, []);
@@ -84,6 +87,7 @@ export function MCalendar() {
           {error}
         </div>
       )}
+      <p className="muted">日付を押すと登録が見えます。</p>
       <div className="cal-nav">
         <button type="button" className="cal-nav-btn" onClick={() => setMonth((m) => shiftMonth(m, -1))}>
           前月
@@ -125,7 +129,7 @@ export function MCalendar() {
       </div>
       {selected && (
         <div className="cal-day">
-          <div className="muted">{formatShortDate(selected)}</div>
+          <div className="muted">{formatListDate(selected)}</div>
           {selectedRows.length === 0 && <p>この日の経費はありません。</p>}
           {selectedRows.map((row) => (
             <button
@@ -134,7 +138,7 @@ export function MCalendar() {
               className="tx-row tx-row-button"
               onClick={() => void openOriginal(row)}
             >
-              <span>{row.transactionDate ? formatShortDate(row.transactionDate) : '—'}</span>
+              <span>{row.transactionDate ? formatListDate(row.transactionDate) : '—'}</span>
               <span className="tx-row-main">{row.vendorName || '取引先未入力'}</span>
               <span className="amount-inline">{formatYen(row.amountYen)}</span>
             </button>

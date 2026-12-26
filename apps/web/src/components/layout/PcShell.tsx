@@ -17,17 +17,25 @@ const items = [
   { path: '/pc/settings', label: '設定' },
 ];
 
+function isNarrowViewport() {
+  return window.innerWidth <= 767 || window.matchMedia('(max-width: 767px)').matches;
+}
+
 function useNarrowPc() {
   const [narrow, setNarrow] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false,
+    typeof window !== 'undefined' ? isNarrowViewport() : false,
   );
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 767px)');
-    const update = () => setNarrow(media.matches);
+    const update = () => setNarrow(isNarrowViewport());
     update();
     media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
+    window.addEventListener('resize', update);
+    return () => {
+      media.removeEventListener('change', update);
+      window.removeEventListener('resize', update);
+    };
   }, []);
 
   return narrow;

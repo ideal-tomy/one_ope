@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { fetchGeneralLedger, type GeneralLedgerResponse } from '../../lib/booksApi';
-import { formatShortDate, formatYen } from '../../lib/format';
+import { formatListDate, formatYen } from '../../lib/format';
 
 export function MGlDetail() {
   const { accountId } = useParams();
@@ -38,7 +38,7 @@ export function MGlDetail() {
       </div>
       {gl.lines.map((line) => (
         <div key={`${line.entryId}-${line.debitYen}-${line.creditYen}`} className="tx-row">
-          <span>{formatShortDate(line.entryDate)}</span>
+          <span>{formatListDate(line.entryDate)}</span>
           <span className="tx-row-main">
             {line.description || line.memo || '仕訳'}
             {line.documentId ? (

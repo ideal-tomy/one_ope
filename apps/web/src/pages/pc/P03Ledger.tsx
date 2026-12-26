@@ -12,7 +12,7 @@ import {
   type JournalLine,
 } from '../../lib/booksApi';
 import { fetchOriginalBlob } from '../../lib/collectApi';
-import { formatShortDate, formatYen } from '../../lib/format';
+import { formatListDate, formatYen, journalTitle } from '../../lib/format';
 
 type View = 'expenses' | 'journal' | 'gl';
 
@@ -136,7 +136,7 @@ function ExpensePane({ onError }: { onError: (message: string | null) => void })
                 onClick={() => setSelectedId(row.id)}
                 style={{ cursor: 'pointer' }}
               >
-                <td>{row.transactionDate ? formatShortDate(row.transactionDate) : '—'}</td>
+                <td>{row.transactionDate ? formatListDate(row.transactionDate) : '—'}</td>
                 <td>{row.vendorName || '取引先未入力'}</td>
                 <td>{row.accountName ?? '消耗品費'}</td>
                 <td className="amount-cell">{formatYen(row.amountYen)}</td>
@@ -202,8 +202,8 @@ function JournalPane({ onError }: { onError: (message: string | null) => void })
         {entries.flatMap((entry) =>
           (byEntry.get(entry.id) ?? []).map((line, index) => (
             <tr key={`${entry.id}-${line.line_no}`}>
-              <td>{index === 0 ? formatShortDate(entry.entry_date) : ''}</td>
-              <td>{index === 0 ? entry.memo || line.description || '—' : ''}</td>
+              <td>{index === 0 ? formatListDate(entry.entry_date) : ''}</td>
+              <td>{index === 0 ? journalTitle(entry.memo, line.description || '—') : ''}</td>
               <td>
                 <Link to={`/pc/ledger?view=gl&accountId=${line.account_id}`}>{line.name}</Link>
               </td>
@@ -324,7 +324,7 @@ function GlPane({
             <tbody>
               {gl.lines.map((line) => (
                 <tr key={`${line.entryId}-${line.entryDate}-${line.debitYen}-${line.creditYen}`}>
-                  <td>{formatShortDate(line.entryDate)}</td>
+                  <td>{formatListDate(line.entryDate)}</td>
                   <td>{line.description || line.memo || '—'}</td>
                   <td className="amount-cell">{line.debitYen ? formatYen(line.debitYen) : ''}</td>
                   <td className="amount-cell">{line.creditYen ? formatYen(line.creditYen) : ''}</td>

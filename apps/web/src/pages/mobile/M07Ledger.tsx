@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { fetchExpenses, type ExpenseRow } from '../../lib/api';
 import { fetchOriginalBlob } from '../../lib/collectApi';
-import { formatShortDate, formatYen } from '../../lib/format';
+import { formatListDate, formatYen } from '../../lib/format';
 import type { NoticeState } from '../../lib/useReceiptUpload';
 
 export function M07Ledger() {
@@ -53,7 +53,7 @@ export function M07Ledger() {
       {rows.length === 0 && !error && <p>登録済みの経費はありません。</p>}
       {rows.map((row) => (
         <button key={row.id} type="button" className="tx-row tx-row-button tx-row-2" onClick={() => void openRow(row)}>
-          <span>{row.transactionDate ? formatShortDate(row.transactionDate) : '—'}</span>
+          <span>{row.transactionDate ? formatListDate(row.transactionDate) : '—'}</span>
           <span className="tx-row-main">
             {row.vendorName || '取引先未入力'}
             <span className="tx-row-meta">

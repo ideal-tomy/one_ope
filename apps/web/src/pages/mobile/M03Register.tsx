@@ -5,7 +5,7 @@ import { Button } from '../../components/ui/Button';
 import { ReceiptPreview } from '../../components/ui/ReceiptPreview';
 import { fetchExpenseAccounts, type AccountRow } from '../../lib/booksApi';
 import { useDemo } from '../../lib/demoStore';
-import { formatLongDate, formatYen } from '../../lib/format';
+import { formatYen } from '../../lib/format';
 import type { UsageKind } from '../../lib/types';
 import type { NoticeState } from '../../lib/useReceiptUpload';
 
@@ -46,9 +46,13 @@ export function M03Register() {
       navigate('/m/amount');
       return;
     }
+    if (!receipt.date) {
+      setSubmitError('日付を入力してください。');
+      return;
+    }
     setSubmitting(true);
     try {
-      await registerActiveReceipt({ vendor: receipt.vendor || vendor });
+      await registerActiveReceipt({ vendor: receipt.vendor.trim() || '取引先未入力' });
       navigate('/m/done', { replace: true });
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : '登録できませんでした。');
@@ -78,11 +82,28 @@ export function M03Register() {
       <dl className="kv-list">
         <div className="kv-row">
           <dt>日付</dt>
-          <dd>{receipt.date ? formatLongDate(receipt.date) : '未入力'}</dd>
+          <dd className="kv-edit">
+            <input
+              className="field-input"
+              type="date"
+              value={receipt.date}
+              aria-label="日付"
+              onChange={(e) => updateActiveReceipt({ date: e.target.value })}
+            />
+          </dd>
         </div>
         <div className="kv-row">
           <dt>取引先</dt>
-          <dd>{vendor}</dd>
+          <dd className="kv-edit">
+            <input
+              className="field-input"
+              type="text"
+              value={receipt.vendor}
+              placeholder="取引先"
+              aria-label="取引先"
+              onChange={(e) => updateActiveReceipt({ vendor: e.target.value })}
+            />
+          </dd>
         </div>
         {receipt.item && (
           <div className="kv-row">

@@ -22,6 +22,7 @@ async function ensureSchedule(db: D1Database, assetId: string, periodId: string)
     .bind(assetId, DEMO_COMPANY_ID)
     .first<{
       id: string;
+      name: string;
       in_service_on: string;
       cost_yen: number;
       residual_yen: number;
@@ -223,11 +224,17 @@ assets.post('/:assetId/approve', async (c) => {
   }
 
   const actorId = c.var.userId ?? 'demo-local';
+  const assetName =
+    (
+      await c.env.DB.prepare(`SELECT name FROM assets WHERE id = ? AND company_id = ?`)
+        .bind(assetId, DEMO_COMPANY_ID)
+        .first<{ name: string }>()
+    )?.name ?? '固定資産';
   try {
     const posted = await postJournal(c.env.DB, {
       periodId,
       entryDate,
-      memo: `減価償却 ${assetId}`,
+      memo: `減価償却 ${assetName}`,
       actorId,
       idempotencyKey: `dep-approve-${schedule.id}`,
       lines: [

@@ -4,7 +4,7 @@ import { HomeIcon } from '../../components/mobile/HomeIcons';
 import { Button } from '../../components/ui/Button';
 import { fetchExpenses, type ExpenseRow } from '../../lib/api';
 import { useDemo } from '../../lib/demoStore';
-import { formatShortDate, formatYen } from '../../lib/format';
+import { formatListDate, formatYen } from '../../lib/format';
 import { useReceiptUpload } from '../../lib/useReceiptUpload';
 
 export function M01Home() {
@@ -84,6 +84,7 @@ export function M01Home() {
             手入力
           </Link>
         </div>
+        <p className="muted">領収書を撮ると登録できます。</p>
       </section>
 
       {pendingCount > 0 && (
@@ -100,7 +101,7 @@ export function M01Home() {
         {recent.length === 0 && <p className="muted">まだ登録はありません。</p>}
         {recent.map((row) => (
           <Link key={row.id} to="/m/ledger" className="tx-row">
-            <span>{row.transactionDate ? formatShortDate(row.transactionDate) : '—'}</span>
+            <span>{row.transactionDate ? formatListDate(row.transactionDate) : '—'}</span>
             <span className="tx-row-main">{row.vendorName || '取引先未入力'}</span>
             <span className="amount-inline">{formatYen(row.amountYen)}</span>
           </Link>

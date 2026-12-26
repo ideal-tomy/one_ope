@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fetchExpenses, type ExpenseRow } from '../../lib/api';
 import { useDemo } from '../../lib/demoStore';
-import { formatShortDate, formatYen } from '../../lib/format';
+import { formatListDate, formatYen } from '../../lib/format';
 
 export function M06Pending() {
   const navigate = useNavigate();
@@ -45,7 +45,7 @@ export function M06Pending() {
             navigate('/m/confirm');
           }}
         >
-          <span>{formatShortDate(draft.date)}</span>
+          <span>{formatListDate(draft.date)}</span>
           <span className="tx-row-main">
             {draft.vendor || '取引先未入力'}
             <span className="tx-row-meta">保留・押すと再開</span>
@@ -63,7 +63,7 @@ export function M06Pending() {
             className="tx-row tx-row-button tx-row-2"
             onClick={() => void openReview(row.id)}
           >
-            <span>{row.transactionDate ? formatShortDate(row.transactionDate) : '—'}</span>
+            <span>{row.transactionDate ? formatListDate(row.transactionDate) : '—'}</span>
             <span className="tx-row-main">
               {row.vendorName || '取引先未入力'}
               <span className="tx-row-meta">要確認</span>

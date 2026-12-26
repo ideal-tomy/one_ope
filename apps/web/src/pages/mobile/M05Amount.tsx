@@ -22,8 +22,6 @@ export function M05Amount() {
     );
   }
 
-  const showKeyboard = state.scenarios.showKeyboardOnM05;
-
   return (
     <>
       {receipt.previewUrl ? (
@@ -58,11 +56,6 @@ export function M05Amount() {
           <span>円</span>
         </div>
       </div>
-      {showKeyboard && (
-        <p className="muted" aria-live="polite">
-          数字キーボード表示を想定（実機未確認）
-        </p>
-      )}
       <div className="mobile-action-bar">
         <Button
           variant="secondary"
