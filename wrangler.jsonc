@@ -42,5 +42,8 @@
   "vars": {
     "APP_ENV": "demo",
     "COMPANY_NAME": "ideal"
+  },
+  "triggers": {
+    "crons": ["0 */6 * * *"]
   }
 }

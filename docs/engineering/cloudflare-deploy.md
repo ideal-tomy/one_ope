@@ -48,8 +48,21 @@ Workers & Pages → `one-ope-demo` → **設定** → **ドメインとルート
 - Google OAuth 実装後は本番ログインに切り替える
 - デモ用 Worker 名は `one-ope-demo`。本番は別 Worker / 別 D1（`03` PLAN 参照）
 
+## Gmail 取込
+
+ログイン用の Google 同意とは別に、Gmail 読取の OAuth クライアントを用意する。権限は `gmail.readonly`。自分の複数アドレスをつなぐ場合は External のテストユーザーに各アドレスを入れる。
+
+Worker の Secret / vars:
+
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
+- `GMAIL_TOKEN_KEY`（トークン暗号化。未設定なら `SESSION_SECRET`）
+- `GOOGLE_REDIRECT_URI`（例: `https://one-ope-demo.pine-shaken.workers.dev/api/gmail/oauth/callback`）
+
+Google Cloud の承認済みリダイレクト URI も同じ値にする。設定画面の「メールを追加」から承認し、「いま取り込む」で指定ラベルのメールを Queue 処理する。仕訳は本人が確認して登録したときだけ作る。
+
 ## スマホで撮影テスト
 
 - `workers.dev` は HTTPS のためカメラ入力が使いやすい
 - 流れ: `/m/home` → 領収書を撮る → 内容確認 → 登録
-- OCR は現状モック（固定の読取結果）。原本の R2 保存と仕訳登録は本番 D1 で動く
+- OCR は Workers AI で原本から候補を作る。仕訳は本人の登録操作でのみ確定する

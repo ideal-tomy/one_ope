@@ -1,15 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { OcrField } from '../../components/mobile/OcrField';
-import { RegistrationSteps } from '../../components/mobile/RegistrationSteps';
 import { Button } from '../../components/ui/Button';
 import { FieldRow } from '../../components/ui/FieldRow';
 import { ReceiptPreview } from '../../components/ui/ReceiptPreview';
+import { fetchExpenseAccounts, type AccountRow } from '../../lib/booksApi';
 import { useDemo } from '../../lib/demoStore';
 import type { UsageKind } from '../../lib/types';
 import { formatLongDate, formatYen } from '../../lib/format';
 
-const accounts = ['消耗品費', '備品費', '事務用品費'];
 const paymentSources = ['法人カード', '個人カード', '会社の現金', '自分の現金'];
 
 export function M03Register() {
@@ -18,13 +17,17 @@ export function M03Register() {
   const [paymentSheetOpen, setPaymentSheetOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [accounts, setAccounts] = useState<AccountRow[]>([]);
   const receipt = state.activeReceipt;
+
+  useEffect(() => {
+    void fetchExpenseAccounts().then(setAccounts);
+  }, []);
 
   if (!receipt) {
     return (
       <>
-        <RegistrationSteps current={3} />
-        <p className="muted">確認中の領収書がありません。</p>
+        <p>確認中の領収書がありません。</p>
         <Button fullWidth onClick={() => navigate('/m/capture')}>
           領収書を撮る
         </Button>
@@ -35,15 +38,12 @@ export function M03Register() {
     );
   }
 
-  const vendor = state.scenarios.longVendorName
-    ? 'デジタル商事株式会社　渋谷駅前サービスセンター'
-    : receipt.vendor || '取引先未入力';
+  const vendor = receipt.vendor || '取引先未入力';
 
   const fromOcr = Boolean(receipt.documentId);
 
   return (
     <>
-      <RegistrationSteps current={3} />
       <p className="muted">領収書と見比べて直せます。</p>
 
       {receipt.previewUrl ? (
@@ -92,14 +92,14 @@ export function M03Register() {
         {receipt.account} <span className="muted">候補</span>
       </FieldRow>
       <div className="chip-row" style={{ marginTop: 8 }}>
-        {accounts.map((account) => (
+        {accounts.map((row) => (
           <button
-            key={account}
+            key={row.id}
             type="button"
-            className={`chip${receipt.account === account ? ' active' : ''}`}
-            onClick={() => updateActiveReceipt({ account })}
+            className={`chip${receipt.account === row.name ? ' active' : ''}`}
+            onClick={() => updateActiveReceipt({ account: row.name })}
           >
-            {account}
+            {row.name}
           </button>
         ))}
       </div>

@@ -1,19 +1,13 @@
 import type { AppEnv } from '../env';
 import { DEMO_COMPANY_ID, ownsR2Key } from './company';
-import { MOCK_MAILBOX } from './gmailMailbox';
-import { sha256Hex } from './hash';
+import { processGmailSync } from './gmailSync';
 import { processOcrJob } from './ocr';
 import { buildStoreZip } from './zip';
 
 export type JobMessage =
-  | { type: 'gmail_sync'; jobId: string; companyId: string }
+  | { type: 'gmail_sync'; jobId: string; companyId: string; connectionId?: string }
   | { type: 'zip_export'; jobId: string; companyId: string; exportId: string }
   | { type: 'ocr'; jobId: string; companyId: string; documentId: string };
-
-type GmailConnection = {
-  status: string;
-  target_label: string;
-};
 
 function receiptText(input: {
   vendorName: string;
@@ -33,17 +27,6 @@ function receiptText(input: {
     .join('\n');
 }
 
-async function putOriginal(
-  bucket: R2Bucket,
-  key: string,
-  text: string,
-  contentType: string,
-): Promise<string> {
-  const bytes = new TextEncoder().encode(text);
-  await bucket.put(key, bytes, { httpMetadata: { contentType } });
-  return sha256Hex(bytes.buffer);
-}
-
 async function markJob(
   db: D1Database,
   jobId: string,
@@ -60,241 +43,7 @@ async function markJob(
     .run();
 }
 
-export async function processGmailSync(
-  env: AppEnv['Bindings'],
-  jobId: string,
-  companyId: string,
-): Promise<void> {
-  await markJob(env.DB, jobId, 'running');
-
-  const conn = await env.DB.prepare(
-    `SELECT status, target_label FROM gmail_connections WHERE company_id = ?`,
-  )
-    .bind(companyId)
-    .first<GmailConnection>();
-
-  if (!conn || conn.status !== 'connected') {
-    await markJob(
-      env.DB,
-      jobId,
-      'failed',
-      undefined,
-      conn?.status === 'expired'
-        ? '接続の期限が切れています。再接続してください。'
-        : 'Gmailの同意がありません。',
-    );
-    return;
-  }
-
-  let imported = 0;
-  let waiting = 0;
-  let skippedOutside = 0;
-  let already = 0;
-
-  for (const mail of MOCK_MAILBOX) {
-    const inLabel = mail.labels.includes(conn.target_label);
-    if (!inLabel) {
-      skippedOutside += 1;
-      await env.DB.prepare(
-        `INSERT INTO gmail_messages (
-           id, company_id, gmail_message_id, labels_json, kind, status, subject, received_on, skip_reason
-         ) VALUES (?, ?, ?, ?, ?, 'skipped', ?, ?, 'label_mismatch')
-         ON CONFLICT(company_id, gmail_message_id) DO UPDATE SET
-           status = 'skipped', skip_reason = 'label_mismatch', document_id = NULL`,
-      )
-        .bind(
-          crypto.randomUUID(),
-          companyId,
-          mail.id,
-          JSON.stringify(mail.labels),
-          mail.kind,
-          mail.subject,
-          mail.receivedOn,
-        )
-        .run();
-      continue;
-    }
-
-    const existing = await env.DB.prepare(
-      `SELECT id, status, document_id FROM gmail_messages
-       WHERE company_id = ? AND gmail_message_id = ?`,
-    )
-      .bind(companyId, mail.id)
-      .first<{ id: string; status: string; document_id: string | null }>();
-
-    if (existing && existing.status === 'imported') {
-      already += 1;
-      continue;
-    }
-
-    if (mail.kind === 'link' && mail.requiresLogin) {
-      waiting += 1;
-      await env.DB.prepare(
-        `INSERT INTO gmail_messages (
-           id, company_id, gmail_message_id, labels_json, kind, status, subject, received_on, skip_reason
-         ) VALUES (?, ?, ?, ?, 'link', 'waiting', ?, ?, 'login_required')
-         ON CONFLICT(company_id, gmail_message_id) DO UPDATE SET
-           status = 'waiting', skip_reason = 'login_required'`,
-      )
-        .bind(
-          crypto.randomUUID(),
-          companyId,
-          mail.id,
-          JSON.stringify(mail.labels),
-          mail.subject,
-          mail.receivedOn,
-        )
-        .run();
-      continue;
-    }
-
-    if (mail.kind === 'attachment' && mail.attachmentId) {
-      const existingAtt = await env.DB.prepare(
-        `SELECT document_id FROM gmail_attachments
-         WHERE company_id = ? AND gmail_message_id = ? AND gmail_attachment_id = ?`,
-      )
-        .bind(companyId, mail.id, mail.attachmentId)
-        .first<{ document_id: string | null }>();
-
-      if (existingAtt?.document_id) {
-        already += 1;
-        continue;
-      }
-
-      const documentId = crypto.randomUUID();
-      const r2Key = `${companyId}/${documentId}/original`;
-      const text = receiptText({
-        vendorName: mail.vendorName ?? '取引先',
-        receivedOn: mail.receivedOn,
-        itemSummary: mail.itemSummary ?? mail.subject,
-        amountYen: mail.amountYen ?? 0,
-        extra: 'メール添付から取り込み',
-      });
-      const hash = await putOriginal(
-        env.BUCKET,
-        r2Key,
-        text,
-        'text/plain; charset=utf-8',
-      );
-
-      await env.DB.batch([
-        env.DB.prepare(
-          `INSERT INTO documents (
-             id, company_id, status, source, r2_key, content_sha256, mime_type, file_name,
-             vendor_name, transaction_date, amount_yen, registration_number, item_summary
-           ) VALUES (?, ?, 'needs_review', 'gmail', ?, ?, 'text/plain; charset=utf-8', ?, ?, ?, ?, ?, ?)`,
-        ).bind(
-          documentId,
-          companyId,
-          r2Key,
-          hash,
-          mail.attachmentName ?? 'attachment.txt',
-          mail.vendorName ?? null,
-          mail.receivedOn,
-          mail.amountYen ?? null,
-          mail.registrationNumber ?? null,
-          mail.itemSummary ?? null,
-        ),
-        env.DB.prepare(
-          `INSERT INTO gmail_attachments (
-             id, company_id, gmail_message_id, gmail_attachment_id, document_id
-           ) VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT(company_id, gmail_message_id, gmail_attachment_id) DO NOTHING`,
-        ).bind(crypto.randomUUID(), companyId, mail.id, mail.attachmentId, documentId),
-        env.DB.prepare(
-          `INSERT INTO gmail_messages (
-             id, company_id, gmail_message_id, labels_json, kind, status, subject, received_on, document_id
-           ) VALUES (?, ?, ?, ?, 'attachment', 'imported', ?, ?, ?)
-           ON CONFLICT(company_id, gmail_message_id) DO UPDATE SET
-             status = 'imported', document_id = excluded.document_id, skip_reason = NULL`,
-        ).bind(
-          crypto.randomUUID(),
-          companyId,
-          mail.id,
-          JSON.stringify(mail.labels),
-          mail.subject,
-          mail.receivedOn,
-          documentId,
-        ),
-      ]);
-      imported += 1;
-      continue;
-    }
-
-    if (mail.kind === 'body') {
-      const documentId = crypto.randomUUID();
-      const r2Key = `${companyId}/${documentId}/original`;
-      const text = mail.bodyText ?? receiptText({
-        vendorName: mail.vendorName ?? '取引先',
-        receivedOn: mail.receivedOn,
-        itemSummary: mail.itemSummary ?? mail.subject,
-        amountYen: mail.amountYen ?? 0,
-      });
-      const hash = await putOriginal(
-        env.BUCKET,
-        r2Key,
-        text,
-        'text/plain; charset=utf-8',
-      );
-
-      await env.DB.batch([
-        env.DB.prepare(
-          `INSERT INTO documents (
-             id, company_id, status, source, r2_key, content_sha256, mime_type, file_name,
-             vendor_name, transaction_date, amount_yen, registration_number, item_summary
-           ) VALUES (?, ?, 'needs_review', 'gmail', ?, ?, 'text/plain; charset=utf-8', ?, ?, ?, ?, ?, ?)`,
-        ).bind(
-          documentId,
-          companyId,
-          r2Key,
-          hash,
-          `${mail.id}.txt`,
-          mail.vendorName ?? null,
-          mail.receivedOn,
-          mail.amountYen ?? null,
-          mail.registrationNumber ?? null,
-          mail.itemSummary ?? null,
-        ),
-        env.DB.prepare(
-          `INSERT INTO gmail_messages (
-             id, company_id, gmail_message_id, labels_json, kind, status, subject, received_on, document_id
-           ) VALUES (?, ?, ?, ?, 'body', 'imported', ?, ?, ?)
-           ON CONFLICT(company_id, gmail_message_id) DO UPDATE SET
-             status = 'imported', document_id = excluded.document_id, skip_reason = NULL`,
-        ).bind(
-          crypto.randomUUID(),
-          companyId,
-          mail.id,
-          JSON.stringify(mail.labels),
-          mail.subject,
-          mail.receivedOn,
-          documentId,
-        ),
-      ]);
-      imported += 1;
-    }
-  }
-
-  await env.DB.prepare(
-    `UPDATE gmail_connections SET last_fetch_at = datetime('now'), last_error = NULL
-     WHERE company_id = ?`,
-  )
-    .bind(companyId)
-    .run();
-
-  const waitingCount = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM gmail_messages WHERE company_id = ? AND status = 'waiting'`,
-  )
-    .bind(companyId)
-    .first<{ n: number }>();
-
-  await markJob(env.DB, jobId, 'done', {
-    imported,
-    waiting: waitingCount?.n ?? waiting,
-    skippedOutside,
-    already,
-  });
-}
+export { processGmailSync };
 
 export async function processZipExport(
   env: AppEnv['Bindings'],
@@ -386,7 +135,7 @@ export async function handleJobMessage(
     return;
   }
   if (message.type === 'gmail_sync') {
-    await processGmailSync(env, message.jobId, message.companyId);
+    await processGmailSync(env, message.jobId, message.companyId, message.connectionId);
     return;
   }
   if (message.type === 'ocr') {

@@ -1,5 +1,4 @@
 import { useNavigate } from 'react-router-dom';
-import { RegistrationSteps } from '../../components/mobile/RegistrationSteps';
 import { Button } from '../../components/ui/Button';
 import { useDemo } from '../../lib/demoStore';
 import { formatYen } from '../../lib/format';
@@ -11,7 +10,6 @@ export function M09Done() {
 
   return (
     <>
-      <RegistrationSteps current={4} />
       {registered && (
         <>
           <p className="done-summary">
@@ -32,8 +30,8 @@ export function M09Done() {
 function SummaryLinks({ navigate }: { navigate: ReturnType<typeof useNavigate> }) {
   return (
     <div className="stack-8" style={{ marginTop: 16 }}>
-      <Button variant="secondary" onClick={() => navigate('/m/ledger')}>
-        帳簿で見る
+      <Button variant="secondary" onClick={() => navigate('/m/calendar')}>
+        カレンダーで見る
       </Button>
       <div className="mobile-action-bar" style={{ position: 'static', maxWidth: 'none' }}>
         <Button variant="secondary" fullWidth onClick={() => navigate('/m/home')}>

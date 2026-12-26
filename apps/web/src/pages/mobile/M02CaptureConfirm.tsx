@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { RegistrationSteps } from '../../components/mobile/RegistrationSteps';
 import { Button } from '../../components/ui/Button';
 import { ReceiptPreview } from '../../components/ui/ReceiptPreview';
 import { useDemo } from '../../lib/demoStore';
@@ -34,8 +33,7 @@ export function M02CaptureConfirm() {
   if (!receipt) {
     return (
       <>
-        <RegistrationSteps current={2} />
-        <p className="muted">撮影した領収書がありません。</p>
+        <p>撮影した領収書がありません。</p>
         <Button fullWidth onClick={() => navigate('/m/capture')}>
           撮影に戻る
         </Button>
@@ -45,7 +43,6 @@ export function M02CaptureConfirm() {
 
   return (
     <>
-      <RegistrationSteps current={2} />
       <p className="muted">{waiting ? '読み取っています' : '文字が読めるか確かめてください。'}</p>
       {ocrError && (
         <div className="error-banner" role="alert">

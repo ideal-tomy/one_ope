@@ -1,11 +1,22 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
-import { DEMO_COMPANY_ID } from '../lib/company';
+import { DEFAULT_PERIOD_ID, DEMO_COMPANY_ID } from '../lib/company';
 import { sha256Hex } from '../lib/hash';
 import type { JobMessage } from '../lib/jobs';
 import { proposalsFromDocument } from '../lib/ocr';
+import { assertPeriodAllowsDate } from '../lib/opening';
 import { loadOwnedDocument, readOriginalBytes } from '../lib/originals';
 import { requireAuth } from '../middleware/auth';
+
+async function requireExpenseAccount(db: D1Database, accountId: string) {
+  const row = await db
+    .prepare(`SELECT id, statement_section FROM accounts WHERE id = ? AND company_id = 'co-minato'`)
+    .bind(accountId)
+    .first<{ id: string; statement_section: string }>();
+  if (!row || row.statement_section !== 'expense') {
+    throw new Error('費用科目を選んでください');
+  }
+}
 
 export const documents = new Hono<AppEnv>();
 
@@ -58,6 +69,98 @@ documents.post('/', async (c) => {
     status: 'processing',
     proposals: proposalsFromDocument({}),
   });
+});
+
+documents.post('/manual', async (c) => {
+  const body = await c.req.json<{
+    transactionDate?: string;
+    vendorName?: string;
+    amountYen?: number;
+    accountId?: string;
+    itemSummary?: string;
+    paymentAccountId?: string;
+    idempotencyKey?: string;
+  }>();
+
+  const amount = Math.round(Number(body.amountYen));
+  const entryDate = body.transactionDate?.trim() || '';
+  if (!entryDate) {
+    return c.json({ ok: false, error: 'date_required', message: '日付を入力してください' }, 400);
+  }
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return c.json({ ok: false, error: 'amount_required', message: '金額を入力してください' }, 400);
+  }
+
+  const vendorName = body.vendorName?.trim() || '取引先未入力';
+  const itemSummary = body.itemSummary?.trim() || '経費';
+  const expenseAccount = body.accountId || 'acc-supplies';
+  const liabilityAccount = body.paymentAccountId ?? 'acc-ap';
+  const periodId = DEFAULT_PERIOD_ID;
+  try {
+    await requireExpenseAccount(c.env.DB, expenseAccount);
+    await assertPeriodAllowsDate(c.env.DB, periodId, entryDate);
+  } catch (e) {
+    return c.json(
+      {
+        ok: false,
+        error: 'validation',
+        message: e instanceof Error ? e.message : '入力が不正です',
+      },
+      400,
+    );
+  }
+  const documentId = crypto.randomUUID();
+  const entryId = crypto.randomUUID();
+  const registerKey = `${body.idempotencyKey || `manual-${documentId}`}:register`;
+
+  const keyResult = await c.env.DB.prepare(
+    `INSERT INTO idempotency_keys (key, scope) VALUES (?, 'document_register') ON CONFLICT(key) DO NOTHING`,
+  )
+    .bind(registerKey)
+    .run();
+  if (keyResult.meta.changes === 0) {
+    return c.json({ ok: true, duplicate: true });
+  }
+
+  const actorId = c.var.userId ?? 'demo-local';
+  const statements = [
+    c.env.DB.prepare(
+      `INSERT INTO documents (
+         id, company_id, status, source, vendor_name, transaction_date, amount_yen, item_summary, file_name
+       ) VALUES (?, 'co-minato', 'registered', 'manual', ?, ?, ?, ?, ?)`,
+    ).bind(documentId, vendorName, entryDate, amount, itemSummary, '手入力'),
+    c.env.DB.prepare(
+      `INSERT INTO journal_entries (id, period_id, entry_date, status, memo)
+       VALUES (?, ?, ?, 'posted', ?)`,
+    ).bind(entryId, periodId, entryDate, `手入力 ${documentId.slice(0, 8)}`),
+    c.env.DB.prepare(
+      `INSERT INTO journal_lines (id, entry_id, line_no, account_id, debit_yen, credit_yen, description)
+       VALUES (?, ?, 1, ?, ?, 0, ?)`,
+    ).bind(crypto.randomUUID(), entryId, expenseAccount, amount, itemSummary),
+    c.env.DB.prepare(
+      `INSERT INTO journal_lines (id, entry_id, line_no, account_id, debit_yen, credit_yen, description)
+       VALUES (?, ?, 2, ?, 0, ?, ?)`,
+    ).bind(crypto.randomUUID(), entryId, liabilityAccount, amount, '未払金'),
+    c.env.DB.prepare(
+      `INSERT INTO document_links (id, document_id, entity_type, entity_id) VALUES (?, ?, 'journal_entry', ?)`,
+    ).bind(crypto.randomUUID(), documentId, entryId),
+    c.env.DB.prepare(
+      `INSERT INTO audit_events (id, company_id, actor_id, action, entity_type, entity_id, after_json)
+       VALUES (?, 'co-minato', ?, 'document_registered', 'document', ?, ?)`,
+    ).bind(
+      crypto.randomUUID(),
+      actorId,
+      documentId,
+      JSON.stringify({ journalEntryId: entryId, amountYen: amount, source: 'manual' }),
+    ),
+  ];
+
+  const batchResult = await c.env.DB.batch(statements);
+  if (batchResult.some((r) => !r.success)) {
+    return c.json({ ok: false, error: '登録に失敗しました' }, 500);
+  }
+
+  return c.json({ ok: true, documentId, entryId, amountYen: amount });
 });
 
 documents.patch('/:documentId/corrections', async (c) => {
@@ -219,7 +322,7 @@ documents.post('/:documentId/register', async (c) => {
     return c.json({ ok: true, duplicate: true });
   }
 
-  const periodId = body.periodId ?? 'per-2026-12';
+  const periodId = body.periodId ?? DEFAULT_PERIOD_ID;
   const amountFromCorrection = body.corrections?.amountYen
     ? Math.round(Number(body.corrections.amountYen))
     : null;
@@ -247,6 +350,19 @@ documents.post('/:documentId/register', async (c) => {
   const entryDate = body.corrections?.transactionDate || doc.transaction_date;
   if (!entryDate) {
     return c.json({ ok: false, error: 'date_required', message: '日付を入力してください' }, 400);
+  }
+  try {
+    await requireExpenseAccount(c.env.DB, expenseAccount);
+    await assertPeriodAllowsDate(c.env.DB, periodId, entryDate);
+  } catch (e) {
+    return c.json(
+      {
+        ok: false,
+        error: 'validation',
+        message: e instanceof Error ? e.message : '入力が不正です',
+      },
+      400,
+    );
   }
   const summary =
     body.corrections?.itemSummary || doc.item_summary || doc.vendor_name || '領収書';

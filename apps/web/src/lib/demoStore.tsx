@@ -11,6 +11,7 @@ import {
 import {
   accountIdToName,
   accountNameToId,
+  fetchReceiptDocument,
   isBackendAvailable,
   patchReceiptCorrections,
   registerReceiptDocument,
@@ -20,13 +21,12 @@ import {
   type ReceiptProposal,
 } from './receiptApi';
 import { fetchStatementLines } from './statementApi';
-import { createInitialState, createMouseReceiptDraft } from './seed';
+import { createInitialState } from './seed';
 import type {
   DemoState,
   LastRegistration,
   ReceiptDraft,
   ScenarioFlags,
-  Transaction,
 } from './types';
 
 type DemoContextValue = {
@@ -37,23 +37,18 @@ type DemoContextValue = {
   holdActiveReceipt: () => void;
   registerActiveReceipt: (override?: Partial<ReceiptDraft>) => Promise<void>;
   resumeHeldReceipt: (id: string) => void;
+  resumeDocument: (documentId: string) => Promise<void>;
   markImportDone: () => void;
   linkStatementToTransaction: (statementId: string, transactionId: string) => void;
-  startCapture: (unreadableAmount?: boolean) => void;
   ingestUploadResponse: (response: DocumentUploadResponse, previewUrl?: string) => void;
   uploadAndStart: (file: File) => Promise<void>;
   waitForActiveOcr: () => Promise<void>;
   syncStatementLinesFromApi: () => Promise<void>;
   pendingCount: number;
   unreconciledCount: number;
-  nextPendingTransaction: Transaction | null;
 };
 
 const DemoContext = createContext<DemoContextValue | null>(null);
-
-function pendingTransactions(transactions: Transaction[]) {
-  return transactions.filter((t) => t.status === '要確認');
-}
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
@@ -137,43 +132,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         journalEntryId,
       };
 
-      const transactions = prev.transactions.map((tx) =>
-        tx.id === 'tx-mouse'
-          ? {
-              ...tx,
-              status: '登録済み' as const,
-              vendor: draft.vendor,
-              amountYen: draft.amountYen,
-              account: draft.account,
-              item: draft.item,
-              paymentSource: draft.paymentSource,
-              hasReceipt: true,
-              date: draft.date,
-            }
-          : tx,
-      );
-
-      const ledgerLines = [
-        ...prev.ledgerLines.filter((line) => line.id !== 'led-mouse'),
-        {
-          id: 'led-mouse',
-          date: draft.date,
-          summary: `${draft.item}購入`,
-          vendor: draft.vendor,
-          counterAccount: '未払金',
-          debitYen: draft.amountYen,
-          creditYen: 0,
-          balanceYen: draft.amountYen,
-          account: draft.account,
-          transactionId: 'tx-mouse',
-          hasReceipt: true,
-        },
-      ];
-
       return {
         ...prev,
-        transactions,
-        ledgerLines,
         activeReceipt: null,
         heldReceipts: prev.heldReceipts.filter((r) => r.id !== draft.id),
         lastRegistration,
@@ -221,15 +181,22 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const markImportDone = useCallback(() => {
-    setState((prev) => ({ ...prev, importedBatchPending: false }));
-  }, []);
-
-  const startCapture = useCallback((unreadableAmount = false) => {
+  const resumeDocument = useCallback(async (documentId: string) => {
+    const detail = await fetchReceiptDocument(documentId);
+    const status = detail.status === 'processing' ? 'needs_review' : detail.status;
     setState((prev) => ({
       ...prev,
-      activeReceipt: createMouseReceiptDraft(unreadableAmount),
+      activeReceipt: draftFromProposal(
+        documentId,
+        detail.proposals,
+        `/api/documents/${documentId}/file`,
+        status,
+      ),
     }));
+  }, []);
+
+  const markImportDone = useCallback(() => {
+    setState((prev) => ({ ...prev, importedBatchPending: false }));
   }, []);
 
   const ingestUploadResponse = useCallback(
@@ -278,7 +245,6 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const syncStatementLinesFromApi = useCallback(async () => {
     if (!(await isBackendAvailable())) return;
     const lines = await fetchStatementLines();
-    if (lines.length === 0) return;
     setState((prev) => ({
       ...prev,
       statementLines: lines.map((row) => ({
@@ -306,7 +272,6 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const pending = pendingTransactions(state.transactions);
   const unreconciled = state.statementLines.filter((line) => !line.matchedTransactionId);
 
   const value = useMemo<DemoContextValue>(
@@ -318,16 +283,15 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       holdActiveReceipt,
       registerActiveReceipt,
       resumeHeldReceipt,
+      resumeDocument,
       markImportDone,
       linkStatementToTransaction,
-      startCapture,
       ingestUploadResponse,
       uploadAndStart,
       waitForActiveOcr,
       syncStatementLinesFromApi,
-      pendingCount: pending.length,
+      pendingCount: state.heldReceipts.length,
       unreconciledCount: unreconciled.length,
-      nextPendingTransaction: pending[0] ?? null,
     }),
     [
       state,
@@ -337,14 +301,13 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       holdActiveReceipt,
       registerActiveReceipt,
       resumeHeldReceipt,
+      resumeDocument,
       markImportDone,
       linkStatementToTransaction,
-      startCapture,
       ingestUploadResponse,
       uploadAndStart,
       waitForActiveOcr,
       syncStatementLinesFromApi,
-      pending,
       unreconciled,
     ],
   );

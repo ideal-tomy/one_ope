@@ -11,7 +11,7 @@ import {
 import type { StatementLine } from '../../lib/types';
 
 export function MReconcile() {
-  const { state, syncStatementLinesFromApi, linkStatementToTransaction } = useDemo();
+  const { state, syncStatementLinesFromApi } = useDemo();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [journalId, setJournalId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -56,8 +56,7 @@ export function MReconcile() {
         await syncStatementLinesFromApi();
         setMessage('明細を仕訳に紐付けました。仕訳件数は増えていません。');
       } else {
-        linkStatementToTransaction(line.id, 'tx-mouse');
-        setMessage('デモデータ上で紐付けました。仕訳件数は増えていません。');
+        setMessage('紐付ける仕訳がありません。');
       }
     } catch {
       setMessage('紐付けに失敗しました。金額と候補を確認してください。');
@@ -92,7 +91,7 @@ export function MReconcile() {
       {message && <p>{message}</p>}
 
       {lines.length === 0 ? (
-        <p className="muted">未照合の明細はありません。</p>
+        <p>未照合の明細はありません。</p>
       ) : (
         lines.map((line) => (
           <button

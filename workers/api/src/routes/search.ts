@@ -90,6 +90,7 @@ search.get('/documents', async (c) => {
   const amountMinRaw = c.req.query('amountMin');
   const amountMaxRaw = c.req.query('amountMax');
   const vendor = c.req.query('vendor')?.trim() || null;
+  const status = c.req.query('status')?.trim() || null;
 
   const amountMin =
     amountMinRaw && Number.isFinite(Number(amountMinRaw)) ? Math.round(Number(amountMinRaw)) : null;
@@ -106,6 +107,7 @@ search.get('/documents', async (c) => {
        AND (? IS NULL OR amount_yen >= ?)
        AND (? IS NULL OR amount_yen <= ?)
        AND (? IS NULL OR vendor_name LIKE ?)
+       AND (? IS NULL OR status = ?)
      ORDER BY transaction_date DESC, amount_yen DESC`,
   )
     .bind(
@@ -120,6 +122,8 @@ search.get('/documents', async (c) => {
       amountMax,
       vendor,
       vendor ? `%${vendor}%` : null,
+      status,
+      status,
     )
     .all();
 

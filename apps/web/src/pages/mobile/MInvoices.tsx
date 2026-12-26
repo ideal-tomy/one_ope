@@ -62,7 +62,7 @@ export function MInvoices() {
       {message && <p>{message}</p>}
 
       {list.length === 0 ? (
-        <p className="muted">請求はまだありません。売上を計上するとここに出ます。</p>
+        <p>請求はまだありません。売上を計上するとここに出ます。</p>
       ) : (
         list.map((row) => (
           <button

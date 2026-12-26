@@ -1,28 +1,12 @@
-import fixture from '../data/ideal-december.json';
-import type { DemoState, LedgerLine, ReceiptDraft, StatementLine, Transaction } from './types';
-
-export function createMouseReceiptDraft(unreadableAmount = false): ReceiptDraft {
-  return {
-    id: 'draft-mouse',
-    date: '2026-12-12',
-    vendor: 'デジタル商事',
-    amountYen: 4400,
-    item: 'ワイヤレスマウス',
-    usage: '仕事用',
-    paymentSource: '法人カード',
-    account: '消耗品費',
-    unreadableAmount,
-    registrationNumber: 'T1234567890123',
-  };
-}
+import type { DemoState } from './types';
 
 export function createInitialState(): DemoState {
   return {
-    companyName: fixture.companyName,
-    periodLabel: fixture.periodLabel,
-    transactions: fixture.recentTransactions as Transaction[],
-    statementLines: fixture.statementLines as StatementLine[],
-    ledgerLines: fixture.ledgerLines as LedgerLine[],
+    companyName: 'ideal',
+    periodLabel: '2026年',
+    transactions: [],
+    statementLines: [],
+    ledgerLines: [],
     heldReceipts: [],
     activeReceipt: null,
     lastRegistration: null,

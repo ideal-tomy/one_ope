@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import {
   downloadDocumentsCsv,
+  fetchOriginalBlob,
   fetchOriginalText,
   lookupRegistration,
   searchDocuments,
@@ -27,8 +28,8 @@ const RELATION_LABEL: Record<string, string> = {
 };
 
 export function SearchPanel() {
-  const [dateFrom, setDateFrom] = useState('2026-12-01');
-  const [dateTo, setDateTo] = useState('2026-12-31');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [amountMin, setAmountMin] = useState('');
   const [amountMax, setAmountMax] = useState('');
   const [vendor, setVendor] = useState('');
@@ -36,6 +37,7 @@ export function SearchPanel() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checked, setChecked] = useState<string[]>([]);
   const [original, setOriginal] = useState<string | null>(null);
+  const [originalImage, setOriginalImage] = useState<string | null>(null);
   const [lookup, setLookup] = useState<LookupResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -52,6 +54,7 @@ export function SearchPanel() {
     setError(null);
     setMessage(null);
     setOriginal(null);
+    setOriginalImage(null);
     setLookup(null);
     try {
       const data = await searchDocuments({ dateFrom, dateTo, amountMin, amountMax, vendor });
@@ -70,10 +73,20 @@ export function SearchPanel() {
     setBusy(true);
     setError(null);
     try {
-      setOriginal(await fetchOriginalText(documentId));
+      const file = await fetchOriginalBlob(documentId);
+      if (originalImage) URL.revokeObjectURL(originalImage);
+      if (file.mime.startsWith('image/')) {
+        setOriginalImage(file.url);
+        setOriginal(null);
+      } else {
+        URL.revokeObjectURL(file.url);
+        setOriginalImage(null);
+        setOriginal((await fetchOriginalText(documentId)) || '原本を開きました。');
+      }
       setSelectedId(documentId);
     } catch (err) {
       setOriginal(null);
+      setOriginalImage(null);
       setError(err instanceof Error ? err.message : '原本を開けません');
     } finally {
       setBusy(false);
@@ -182,7 +195,7 @@ export function SearchPanel() {
         一覧をCSVで出す
       </Button>
 
-      {searched && rows.length === 0 && <p className="muted">条件に合う原本はありません。</p>}
+      {searched && rows.length === 0 && <p>条件に合う原本はありません。</p>}
 
       {rows.map((row) => (
         <div key={row.id} className={`search-row${selectedId === row.id ? ' selected' : ''}`}>
@@ -214,7 +227,13 @@ export function SearchPanel() {
       {selected && (
         <section className="panel stack-8">
           <div className="muted">原本</div>
-          {original ? <pre className="original-text">{original}</pre> : <p className="muted">行を押すと原本が開きます。</p>}
+          {originalImage ? (
+            <img src={originalImage} alt="原本" className="capture-preview-image compact" />
+          ) : original ? (
+            <pre className="original-text">{original}</pre>
+          ) : (
+            <p className="muted">行を押すと原本が開きます。</p>
+          )}
           {selected.registration_number && (
             <>
               <p>登録番号 {selected.registration_number}</p>

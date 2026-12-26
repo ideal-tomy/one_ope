@@ -1,13 +1,12 @@
 import { useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CaptureTips } from '../../components/mobile/CaptureTips';
-import { RegistrationSteps } from '../../components/mobile/RegistrationSteps';
 import { Button } from '../../components/ui/Button';
 import { useDemo } from '../../lib/demoStore';
 
 export function M02Capture() {
   const navigate = useNavigate();
-  const { uploadAndStart, state } = useDemo();
+  const { uploadAndStart } = useDemo();
   const cameraInputId = useId();
   const fileInputId = useId();
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -31,12 +30,6 @@ export function M02Capture() {
 
   return (
     <>
-      <RegistrationSteps current={1} />
-      {state.scenarios.networkFailure && (
-        <div className="error-banner" role="alert">
-          通信に失敗しました。接続を確認して再試行してください。
-        </div>
-      )}
       {error && (
         <div className="error-banner" role="alert">
           {error}

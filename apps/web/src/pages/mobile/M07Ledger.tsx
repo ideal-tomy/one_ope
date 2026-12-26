@@ -1,54 +1,69 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { StatusBadge } from '../../components/ui/StatusBadge';
-import { ReceiptPreview } from '../../components/ui/ReceiptPreview';
-import { useDemo } from '../../lib/demoStore';
+import { fetchExpenses, type ExpenseRow } from '../../lib/api';
+import { fetchOriginalBlob } from '../../lib/collectApi';
 import { formatShortDate, formatYen } from '../../lib/format';
 
 export function M07Ledger() {
   const navigate = useNavigate();
-  const { state } = useDemo();
-  const [showReceipt, setShowReceipt] = useState<string | null>(null);
-  const expenses = state.transactions.filter((t) => t.kind === 'expense' || t.account);
-  const receiptTx = expenses.find((tx) => tx.id === showReceipt);
+  const [rows, setRows] = useState<ExpenseRow[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ mime: string; url: string } | null>(null);
+
+  useEffect(() => {
+    void fetchExpenses()
+      .then((data) => setRows(data.expenses))
+      .catch(() => setError('帳簿を読めませんでした。'));
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview.url);
+    };
+  }, [preview]);
+
+  const openRow = async (row: ExpenseRow) => {
+    if (!row.hasOriginal) return;
+    try {
+      if (preview) URL.revokeObjectURL(preview.url);
+      setPreview(await fetchOriginalBlob(row.id));
+    } catch {
+      setError('原本を開けませんでした。');
+    }
+  };
 
   return (
     <>
-      <div className="muted" style={{ marginBottom: 8 }}>
-        12月　支出
-      </div>
-      {expenses.map((tx) => (
+      {error && (
+        <div className="error-banner" role="alert">
+          {error}
+        </div>
+      )}
+      {rows.length === 0 && !error && <p>登録済みの経費はありません。</p>}
+      {rows.map((row) => (
         <button
-          key={tx.id}
+          key={row.id}
           type="button"
           className="tx-row"
           style={{ width: '100%', border: 0, background: 'transparent', textAlign: 'left' }}
-          onClick={() => setShowReceipt(tx.hasReceipt ? tx.id : null)}
+          onClick={() => void openRow(row)}
         >
-          <span>{formatShortDate(tx.date)}</span>
+          <span>{row.transactionDate ? formatShortDate(row.transactionDate) : '—'}</span>
           <span>
-            {state.scenarios.longVendorName ? `${tx.vendor}　長い取引先名の確認` : tx.vendor}
+            {row.vendorName || '取引先未入力'}
             <div className="tx-row-meta">
-              {tx.account ?? '—'}
-              {tx.hasReceipt ? '・領収書あり' : ''}
+              {row.accountName ?? '消耗品費'}
+              {row.hasOriginal ? '・領収書あり' : ''}
             </div>
           </span>
-          <span>
-            <div className="amount-inline">{formatYen(tx.amountYen)}</div>
-            <StatusBadge label={tx.status} />
-          </span>
+          <span className="amount-inline">{formatYen(row.amountYen)}</span>
         </button>
       ))}
-      {receiptTx && (
-        <div className="panel" style={{ marginTop: 16 }}>
-          <div className="muted">原本</div>
-          <ReceiptPreview
-            vendor={receiptTx.vendor}
-            date={receiptTx.date}
-            item={receiptTx.item ?? 'ワイヤレスマウス'}
-            amountYen={receiptTx.amountYen}
-          />
-        </div>
+      {preview && preview.mime.startsWith('image/') && (
+        <img src={preview.url} alt="原本" className="capture-preview-image compact" />
+      )}
+      {preview && !preview.mime.startsWith('image/') && (
+        <p className="muted">原本を開きました。</p>
       )}
       <div style={{ textAlign: 'right', marginTop: 16 }}>
         <button type="button" className="btn btn-secondary" onClick={() => navigate('/m/search')}>

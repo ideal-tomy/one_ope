@@ -32,13 +32,22 @@ export type DocumentDetailResponse = {
 
 const ACCOUNT_IDS: Record<string, string> = {
   消耗品費: 'acc-supplies',
-  備品費: 'acc-supplies',
-  事務用品費: 'acc-supplies',
+  支払手数料: 'acc-bank-fee',
+  役員報酬: 'acc-officer',
+  法定福利費: 'acc-welfare',
+  旅費交通費: 'acc-travel',
+  通信費: 'acc-comm',
+  地代家賃: 'acc-rent',
+  接待交際費: 'acc-entertain',
+  水道光熱費: 'acc-utility',
+  減価償却費: 'acc-dep',
+  租税公課: 'acc-tax',
+  雑費: 'acc-misc',
 };
 
-const ACCOUNT_NAMES: Record<string, string> = {
-  'acc-supplies': '消耗品費',
-};
+const ACCOUNT_NAMES: Record<string, string> = Object.fromEntries(
+  Object.entries(ACCOUNT_IDS).map(([name, id]) => [id, name]),
+);
 
 export function accountNameToId(name: string) {
   return ACCOUNT_IDS[name] ?? 'acc-supplies';
@@ -95,6 +104,33 @@ export async function patchReceiptCorrections(
   if (!res.ok) {
     throw new Error('内容の保存に失敗しました');
   }
+}
+
+export async function registerManualExpense(input: {
+  transactionDate: string;
+  vendorName: string;
+  amountYen: number;
+  accountName: string;
+  itemSummary?: string;
+}) {
+  const res = await fetch('/api/documents/manual', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      transactionDate: input.transactionDate,
+      vendorName: input.vendorName,
+      amountYen: input.amountYen,
+      accountId: accountNameToId(input.accountName),
+      itemSummary: input.itemSummary ?? '経費',
+      idempotencyKey: `manual-${input.transactionDate}-${input.amountYen}-${Date.now()}`,
+    }),
+  });
+  const body = await res.json();
+  if (!res.ok || !body.ok) {
+    throw new Error(body.message || '登録に失敗しました');
+  }
+  return body as { ok: true; documentId: string; entryId: string; amountYen: number };
 }
 
 export async function registerReceiptDocument(

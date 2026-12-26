@@ -1,67 +1,22 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
+import { loadMergedBalances } from '../lib/balances';
+import { DEFAULT_PERIOD_ID, DEMO_COMPANY_ID } from '../lib/company';
 import { assertBalanced, assertIntegerYen } from '../lib/journal';
 import { assertPeriodAllowsDate, openingBalancesBalanced } from '../lib/opening';
-import {
-  mergeOpeningAndPosted,
-  splitStatements,
-  toTrialBalance,
-} from '../lib/statements';
+import { splitStatements, toTrialBalance } from '../lib/statements';
 import { requireAuth } from '../middleware/auth';
 
 export const ledger = new Hono<AppEnv>();
 
 ledger.use('*', requireAuth);
 
-async function loadMergedBalances(db: D1Database, periodId: string) {
-  const openings = await db
-    .prepare(
-      `SELECT a.id AS account_id, a.code, a.name, a.statement_section,
-              ob.debit_yen, ob.credit_yen
-       FROM opening_balances ob
-       JOIN accounts a ON a.id = ob.account_id
-       WHERE ob.period_id = ?`,
-    )
-    .bind(periodId)
-    .all<{
-      account_id: string;
-      code: string;
-      name: string;
-      statement_section: string;
-      debit_yen: number;
-      credit_yen: number;
-    }>();
-
-  const posted = await db
-    .prepare(
-      `SELECT a.id AS account_id, a.code, a.name, a.statement_section,
-            COALESCE(SUM(jl.debit_yen), 0) AS debit_yen,
-            COALESCE(SUM(jl.credit_yen), 0) AS credit_yen
-     FROM journal_entries je
-     JOIN journal_lines jl ON jl.entry_id = je.id
-     JOIN accounts a ON a.id = jl.account_id
-     WHERE je.period_id = ? AND je.status = 'posted'
-     GROUP BY a.id, a.code, a.name, a.statement_section`,
-    )
-    .bind(periodId)
-    .all<{
-      account_id: string;
-      code: string;
-      name: string;
-      statement_section: string;
-      debit_yen: number;
-      credit_yen: number;
-    }>();
-
-  return mergeOpeningAndPosted(openings.results ?? [], posted.results ?? []);
-}
-
 function validationError(c: { json: (body: unknown, status?: number) => Response }, message: string) {
   return c.json({ ok: false, error: 'validation', message }, 400);
 }
 
 ledger.get('/readiness', async (c) => {
-  const periodId = c.req.query('periodId') ?? 'per-2026-12';
+  const periodId = c.req.query('periodId') ?? DEFAULT_PERIOD_ID;
   const opening = await openingBalancesBalanced(c.env.DB, periodId);
   return c.json({
     periodId,
@@ -71,7 +26,7 @@ ledger.get('/readiness', async (c) => {
 });
 
 ledger.get('/trial-balance', async (c) => {
-  const periodId = c.req.query('periodId') ?? 'per-2026-12';
+  const periodId = c.req.query('periodId') ?? DEFAULT_PERIOD_ID;
   const merged = await loadMergedBalances(c.env.DB, periodId);
   const trial = toTrialBalance(merged);
 
@@ -82,21 +37,219 @@ ledger.get('/trial-balance', async (c) => {
 });
 
 ledger.get('/statements', async (c) => {
-  const periodId = c.req.query('periodId') ?? 'per-2026-12';
+  const periodId = c.req.query('periodId') ?? DEFAULT_PERIOD_ID;
   const merged = await loadMergedBalances(c.env.DB, periodId);
   const trial = toTrialBalance(merged);
   const { balanceSheet, profitAndLoss } = splitStatements(merged);
+  const revenueYen = merged
+    .filter((row) => row.statementSection === 'revenue')
+    .reduce((sum, row) => sum + (row.creditYen - row.debitYen), 0);
+  const expenseYen = merged
+    .filter((row) => row.statementSection === 'expense')
+    .reduce((sum, row) => sum + (row.debitYen - row.creditYen), 0);
+  const pretaxProfitYen = revenueYen - expenseYen;
 
   return c.json({
     periodId,
     trialBalanced: trial.balanced,
+    pretaxProfitYen,
+    revenueYen,
+    expenseYen,
     balanceSheet,
     profitAndLoss,
   });
 });
 
+ledger.get('/expenses', async (c) => {
+  const status = c.req.query('status')?.trim() || 'registered';
+  const rows = await c.env.DB.prepare(
+    `SELECT d.id, d.status, d.source, d.vendor_name, d.transaction_date, d.amount_yen,
+            d.item_summary, d.file_name, d.mime_type, d.r2_key,
+            dl.entity_id AS journal_entry_id,
+            COALESCE(
+              (SELECT a.name FROM journal_lines jl
+               JOIN accounts a ON a.id = jl.account_id
+               WHERE jl.entry_id = dl.entity_id AND jl.debit_yen > 0
+               LIMIT 1),
+              '消耗品費'
+            ) AS account_name
+     FROM documents d
+     LEFT JOIN document_links dl
+       ON dl.document_id = d.id AND dl.entity_type = 'journal_entry'
+     WHERE d.company_id = ?
+       AND d.status = ?
+     ORDER BY d.transaction_date DESC, d.created_at DESC`,
+  )
+    .bind(DEMO_COMPANY_ID, status)
+    .all<{
+      id: string;
+      status: string;
+      source: string;
+      vendor_name: string | null;
+      transaction_date: string | null;
+      amount_yen: number | null;
+      item_summary: string | null;
+      file_name: string | null;
+      mime_type: string | null;
+      r2_key: string | null;
+      journal_entry_id: string | null;
+      account_name: string | null;
+    }>();
+
+  return c.json({
+    expenses: (rows.results ?? []).map((row) => ({
+      id: row.id,
+      status: row.status,
+      source: row.source,
+      vendorName: row.vendor_name,
+      transactionDate: row.transaction_date,
+      amountYen: row.amount_yen ?? 0,
+      itemSummary: row.item_summary,
+      fileName: row.file_name,
+      mimeType: row.mime_type,
+      hasOriginal: Boolean(row.r2_key),
+      journalEntryId: row.journal_entry_id,
+      accountName: row.account_name,
+      fileUrl: `/api/documents/${row.id}/file`,
+    })),
+  });
+});
+
+ledger.get('/accounts', async (c) => {
+  const rows = await c.env.DB.prepare(
+    `SELECT id, code, name, statement_section
+     FROM accounts
+     WHERE company_id = ?
+     ORDER BY code`,
+  )
+    .bind(DEMO_COMPANY_ID)
+    .all<{ id: string; code: string; name: string; statement_section: string }>();
+
+  return c.json({
+    accounts: (rows.results ?? []).map((row) => ({
+      id: row.id,
+      code: row.code,
+      name: row.name,
+      statementSection: row.statement_section,
+    })),
+  });
+});
+
+ledger.get('/general-ledger', async (c) => {
+  const periodId = c.req.query('periodId') ?? DEFAULT_PERIOD_ID;
+  const accountId = c.req.query('accountId');
+  if (!accountId) {
+    return validationError(c, 'accountId が必要です');
+  }
+
+  const account = await c.env.DB.prepare(
+    `SELECT id, code, name, statement_section FROM accounts WHERE id = ? AND company_id = ?`,
+  )
+    .bind(accountId, DEMO_COMPANY_ID)
+    .first<{ id: string; code: string; name: string; statement_section: string }>();
+  if (!account) {
+    return c.json({ ok: false, error: 'not_found' }, 404);
+  }
+
+  const opening = await c.env.DB.prepare(
+    `SELECT debit_yen, credit_yen FROM opening_balances WHERE period_id = ? AND account_id = ?`,
+  )
+    .bind(periodId, accountId)
+    .first<{ debit_yen: number; credit_yen: number }>();
+
+  const rows = await c.env.DB.prepare(
+    `SELECT je.id AS entry_id, je.entry_date, je.memo, je.status,
+            jl.debit_yen, jl.credit_yen, jl.description,
+            dl.document_id
+     FROM journal_lines jl
+     JOIN journal_entries je ON je.id = jl.entry_id
+     LEFT JOIN document_links dl
+       ON dl.entity_type = 'journal_entry' AND dl.entity_id = je.id
+     WHERE je.period_id = ? AND jl.account_id = ? AND je.status IN ('posted', 'reversed')
+     ORDER BY je.entry_date, je.created_at, jl.line_no`,
+  )
+    .bind(periodId, accountId)
+    .all<{
+      entry_id: string;
+      entry_date: string;
+      memo: string | null;
+      status: string;
+      debit_yen: number;
+      credit_yen: number;
+      description: string | null;
+      document_id: string | null;
+    }>();
+
+  const openingDebit = opening?.debit_yen ?? 0;
+  const openingCredit = opening?.credit_yen ?? 0;
+  let running = openingDebit - openingCredit;
+  const lines = (rows.results ?? []).map((row) => {
+    if (row.status === 'posted') {
+      running += row.debit_yen - row.credit_yen;
+    }
+    return {
+      entryId: row.entry_id,
+      entryDate: row.entry_date,
+      memo: row.memo,
+      status: row.status,
+      debitYen: row.debit_yen,
+      creditYen: row.credit_yen,
+      description: row.description,
+      documentId: row.document_id,
+      balanceYen: running,
+    };
+  });
+
+  const posted = (rows.results ?? []).filter((row) => row.status === 'posted');
+  const periodDebit = posted.reduce((sum, row) => sum + row.debit_yen, 0);
+  const periodCredit = posted.reduce((sum, row) => sum + row.credit_yen, 0);
+
+  return c.json({
+    periodId,
+    account: {
+      id: account.id,
+      code: account.code,
+      name: account.name,
+      statementSection: account.statement_section,
+    },
+    openingDebitYen: openingDebit,
+    openingCreditYen: openingCredit,
+    periodDebitYen: periodDebit,
+    periodCreditYen: periodCredit,
+    closingBalanceYen: running,
+    lines,
+  });
+});
+
+ledger.get('/subsidiary', async (c) => {
+  const periodId = c.req.query('periodId') ?? DEFAULT_PERIOD_ID;
+  const merged = await loadMergedBalances(c.env.DB, periodId);
+  const byId = new Map(merged.map((row) => [row.accountId, row]));
+  const wanted = [
+    { id: 'acc-cash', code: '101', name: '普通預金' },
+    { id: 'acc-ar', code: '108', name: '売掛金' },
+    { id: 'acc-ap', code: '201', name: '未払金' },
+  ];
+  return c.json({
+    periodId,
+    accounts: wanted.map((item) => {
+      const row = byId.get(item.id);
+      const debitYen = row?.debitYen ?? 0;
+      const creditYen = row?.creditYen ?? 0;
+      return {
+        accountId: item.id,
+        code: item.code,
+        name: item.name,
+        debitYen,
+        creditYen,
+        balanceYen: debitYen - creditYen,
+      };
+    }),
+  });
+});
+
 ledger.get('/journal-entries', async (c) => {
-  const periodId = c.req.query('periodId') ?? 'per-2026-12';
+  const periodId = c.req.query('periodId') ?? DEFAULT_PERIOD_ID;
   const entries = await c.env.DB.prepare(
     `SELECT id, entry_date, status, memo, reversal_of_entry_id, created_at
      FROM journal_entries
@@ -108,10 +261,13 @@ ledger.get('/journal-entries', async (c) => {
 
   const lines = await c.env.DB.prepare(
     `SELECT jl.entry_id, jl.line_no, jl.debit_yen, jl.credit_yen, jl.description,
-            a.code, a.name
+            a.id AS account_id, a.code, a.name,
+            dl.document_id
      FROM journal_lines jl
      JOIN journal_entries je ON je.id = jl.entry_id
      JOIN accounts a ON a.id = jl.account_id
+     LEFT JOIN document_links dl
+       ON dl.entity_type = 'journal_entry' AND dl.entity_id = je.id
      WHERE je.period_id = ?
      ORDER BY jl.entry_id, jl.line_no`,
   )

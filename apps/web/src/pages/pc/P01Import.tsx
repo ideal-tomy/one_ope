@@ -1,7 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
-import { ScenarioPanel } from '../../components/ScenarioPanel';
 import { useDemo } from '../../lib/demoStore';
 import { formatShortDate, formatYen } from '../../lib/format';
 import { isBackendAvailable } from '../../lib/receiptApi';
@@ -18,7 +17,7 @@ const ACCOUNTS = [
 
 export function P01Import() {
   const navigate = useNavigate();
-  const { state, syncStatementLinesFromApi } = useDemo();
+  const { syncStatementLinesFromApi } = useDemo();
   const inputId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
   const [bankAccountId, setBankAccountId] = useState('bank-card-corp');
@@ -148,10 +147,6 @@ export function P01Import() {
         )}
       </div>
 
-      <p className="muted" style={{ marginTop: 16 }}>
-        {state.companyName}　デモ用データとAPI明細を併用できます
-      </p>
-      <ScenarioPanel />
     </>
   );
 }

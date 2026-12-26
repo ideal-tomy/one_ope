@@ -1,13 +1,17 @@
 const DEFAULT_PERIOD = 'per-2026-12';
 
+export type StatementLine = {
+  accountId: string;
+  code: string;
+  name: string;
+  statementSection: string;
+  netDebitYen: number;
+  netCreditYen: number;
+};
+
 export type TrialBalanceResponse = {
   periodId: string;
-  lines: {
-    code: string;
-    name: string;
-    netDebitYen: number;
-    netCreditYen: number;
-  }[];
+  lines: StatementLine[];
   totalDebitYen: number;
   totalCreditYen: number;
   balanced: boolean;
@@ -16,8 +20,11 @@ export type TrialBalanceResponse = {
 export type StatementsResponse = {
   periodId: string;
   trialBalanced: boolean;
-  balanceSheet: { code: string; name: string; netDebitYen: number; netCreditYen: number }[];
-  profitAndLoss: { code: string; name: string; netDebitYen: number; netCreditYen: number }[];
+  pretaxProfitYen: number;
+  revenueYen: number;
+  expenseYen: number;
+  balanceSheet: StatementLine[];
+  profitAndLoss: StatementLine[];
 };
 
 async function getJson<T>(path: string): Promise<T> {
@@ -34,6 +41,26 @@ export function fetchTrialBalance(periodId = DEFAULT_PERIOD) {
 
 export function fetchStatements(periodId = DEFAULT_PERIOD) {
   return getJson<StatementsResponse>(`/api/ledger/statements?periodId=${periodId}`);
+}
+
+export type ExpenseRow = {
+  id: string;
+  status: string;
+  source: string;
+  vendorName: string | null;
+  transactionDate: string | null;
+  amountYen: number;
+  itemSummary: string | null;
+  fileName: string | null;
+  mimeType: string | null;
+  hasOriginal: boolean;
+  journalEntryId: string | null;
+  accountName: string | null;
+  fileUrl: string;
+};
+
+export function fetchExpenses(status = 'registered') {
+  return getJson<{ expenses: ExpenseRow[] }>(`/api/ledger/expenses?status=${status}`);
 }
 
 export function fetchHealth() {

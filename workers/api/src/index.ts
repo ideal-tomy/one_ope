@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { AppEnv } from './env';
+import { enqueueScheduledGmail } from './lib/gmailSync';
 import { handleJobMessage, type JobMessage } from './lib/jobs';
 import { auth } from './routes/auth';
 import { documents } from './routes/documents';
@@ -9,7 +10,10 @@ import { gmail } from './routes/gmail';
 import { imports } from './routes/imports';
 import { invoices } from './routes/invoices';
 import { jobs } from './routes/jobs';
+import { assets } from './routes/assets';
+import { close } from './routes/close';
 import { ledger } from './routes/ledger';
+import { officers } from './routes/officers';
 import { reconcile } from './routes/reconcile';
 import { registrations } from './routes/registrations';
 import { search } from './routes/search';
@@ -53,6 +57,9 @@ app.route('/api/documents', documents);
 app.route('/api/imports', imports);
 app.route('/api/invoices', invoices);
 app.route('/api/ledger', ledger);
+app.route('/api/officers', officers);
+app.route('/api/assets', assets);
+app.route('/api/close', close);
 app.route('/api/reconcile', reconcile);
 app.route('/api/gmail', gmail);
 app.route('/api/search', search);
@@ -78,5 +85,8 @@ export default {
         message.retry();
       }
     }
+  },
+  async scheduled(_event: ScheduledEvent, env: AppEnv['Bindings'], ctx: ExecutionContext) {
+    ctx.waitUntil(enqueueScheduledGmail(env));
   },
 };

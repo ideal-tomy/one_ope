@@ -1,15 +1,18 @@
+export type GmailConnection = {
+  id: string;
+  email: string;
+  status: 'disconnected' | 'connected' | 'expired' | string;
+  targetLabel: string;
+  connectedAt: string | null;
+  lastFetchAt: string | null;
+  lastError: string | null;
+};
+
 export type GmailStatus = {
-  connection: {
-    status: 'disconnected' | 'connected' | 'expired' | string;
-    targetLabel: string;
-    connectedAt: string | null;
-    expiresAt: string | null;
-    lastFetchAt: string | null;
-    lastError: string | null;
-    waitingCount: number;
-    loginSeparated: boolean;
-    mock: boolean;
-  };
+  oauthConfigured: boolean;
+  loginSeparated: boolean;
+  waitingCount: number;
+  connections: GmailConnection[];
   lastJob: {
     id: string;
     status: string;
@@ -30,6 +33,7 @@ export type GmailStatus = {
     received_on: string | null;
     document_id: string | null;
     skip_reason: string | null;
+    email?: string;
   }[];
 };
 
@@ -74,44 +78,46 @@ export async function fetchGmailStatus() {
   return readJson<GmailStatus>(res, '接続状態を取得できません');
 }
 
-export async function connectGmail() {
-  const res = await fetch('/api/gmail/connect', {
+export async function startGmailOauth(input: {
+  targetLabel: string;
+  returnTo: string;
+  connectionId?: string;
+}) {
+  const res = await fetch('/api/gmail/oauth/start', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ consent: true, targetLabel: '経理' }),
+    body: JSON.stringify(input),
   });
-  return readJson<{ ok: boolean }>(res, '接続できません');
+  return readJson<{ ok: boolean; url: string }>(res, '承認を始められません');
 }
 
-export async function disconnectGmail() {
+export async function disconnectGmail(connectionId: string) {
   const res = await fetch('/api/gmail/disconnect', {
     method: 'POST',
     credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ connectionId }),
   });
   return readJson<{ ok: boolean }>(res, '接続を解除できません');
 }
 
-export async function reconnectGmail() {
-  const res = await fetch('/api/gmail/reconnect', {
-    method: 'POST',
-    credentials: 'include',
-  });
-  return readJson<{ ok: boolean }>(res, '再接続できません');
-}
-
-export async function expireGmailDemo() {
+export async function expireGmailDemo(connectionId: string) {
   const res = await fetch('/api/gmail/demo-expire', {
     method: 'POST',
     credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ connectionId }),
   });
   return readJson<{ ok: boolean }>(res, '期限切れを再現できません');
 }
 
-export async function syncGmail() {
+export async function syncGmail(connectionId?: string) {
   const res = await fetch('/api/gmail/sync', {
     method: 'POST',
     credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(connectionId ? { connectionId } : {}),
   });
   return readJson<{ ok: boolean; jobId: string }>(res, '取込を始められません');
 }
@@ -126,13 +132,13 @@ export async function fetchJob(jobId: string) {
   }>(res, '処理状況を取得できません');
 }
 
-export async function waitForJob(jobId: string, tries = 25) {
+export async function waitForJob(jobId: string, tries = 40) {
   for (let i = 0; i < tries; i += 1) {
     const job = await fetchJob(jobId);
     if (job.status === 'done' || job.status === 'failed') {
       return job;
     }
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await new Promise((resolve) => setTimeout(resolve, 400));
   }
   throw new Error('処理が終わりませんでした');
 }
@@ -157,6 +163,7 @@ export async function searchDocuments(params: {
   amountMin?: string;
   amountMax?: string;
   vendor?: string;
+  status?: string;
 }) {
   const query = new URLSearchParams();
   if (params.dateFrom) query.set('dateFrom', params.dateFrom);
@@ -164,6 +171,7 @@ export async function searchDocuments(params: {
   if (params.amountMin) query.set('amountMin', params.amountMin);
   if (params.amountMax) query.set('amountMax', params.amountMax);
   if (params.vendor) query.set('vendor', params.vendor);
+  if (params.status) query.set('status', params.status);
   const res = await fetch(`/api/search/documents?${query.toString()}`, {
     credentials: 'include',
   });
@@ -178,7 +186,26 @@ export async function fetchOriginalText(documentId: string) {
   if (!res.ok) {
     throw new Error('原本を開けません');
   }
+  const mime = res.headers.get('content-type') ?? '';
+  if (mime.startsWith('image/') || mime.includes('pdf')) {
+    return '';
+  }
   return res.text();
+}
+
+export async function fetchOriginalBlob(documentId: string) {
+  const res = await fetch(`/api/documents/${documentId}/file`, { credentials: 'include' });
+  if (res.status === 403) {
+    throw new Error('権限外の原本です');
+  }
+  if (!res.ok) {
+    throw new Error('原本を開けません');
+  }
+  const blob = await res.blob();
+  return {
+    mime: blob.type || res.headers.get('content-type') || '',
+    url: URL.createObjectURL(blob),
+  };
 }
 
 export async function lookupRegistration(input: {

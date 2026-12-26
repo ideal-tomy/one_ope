@@ -1,3 +1,8 @@
 # ローカル専用。コピーして .dev.vars を作る（git 管理しない）
 # APP_ENV=demo
 # ALLOWED_USER_IDS=your@gmail.com
+# GOOGLE_CLIENT_ID=
+# GOOGLE_CLIENT_SECRET=
+# GOOGLE_REDIRECT_URI=http://127.0.0.1:8787/api/gmail/oauth/callback
+# GMAIL_TOKEN_KEY=
+# SESSION_SECRET=

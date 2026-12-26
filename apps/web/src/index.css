@@ -1,13 +1,13 @@
 :root {
   color-scheme: light only;
-  --text: #13243a;
-  --muted: #34465b;
-  --primary: #005b50;
+  --text: #1a1a2e;
+  --muted: #1a1a2e;
+  --primary: #2b6fe0;
   --on-primary: #ffffff;
   --warn: #844000;
   --error: #a52222;
-  --border: #d5dde6;
-  --selected: #e8f3f1;
+  --border: #d5deea;
+  --selected: #e8f1fc;
   --page: #ffffff;
   --space-1: 4px;
   --space-2: 8px;
@@ -77,7 +77,7 @@ h1 {
 }
 
 .muted {
-  color: var(--muted);
+  color: var(--text);
   font-size: var(--font-small);
   line-height: var(--lh-small);
 }

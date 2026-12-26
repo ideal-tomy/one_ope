@@ -16,7 +16,7 @@ type Tab = 'unmatched' | 'matched' | 'all';
 
 export function P02Reconcile({ variant = 'a' }: { variant?: 'a' | 'b' }) {
   const navigate = useNavigate();
-  const { state, syncStatementLinesFromApi, linkStatementToTransaction } = useDemo();
+  const { state, syncStatementLinesFromApi } = useDemo();
   const [tab, setTab] = useState<Tab>('unmatched');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [journalId, setJournalId] = useState<string | null>(null);
@@ -34,10 +34,8 @@ export function P02Reconcile({ variant = 'a' }: { variant?: 'a' | 'b' }) {
   }, [state.statementLines, tab]);
 
   const selected = state.statementLines.find((l) => l.id === selectedId) ?? lines[0];
-  const tx = state.transactions.find((t) => t.id === 'tx-mouse' && t.status !== '請求済');
-  const displayTx = tx?.status === '登録済み' || tx?.status === '要確認' ? tx : undefined;
-  const diff =
-    selected && displayTx ? Math.abs(selected.amountYen) - displayTx.amountYen : 0;
+  const displayTx = undefined;
+  const diff = 0;
 
   useEffect(() => {
     if (!selected?.id || selected.id.startsWith('stmt-')) return;
@@ -66,8 +64,7 @@ export function P02Reconcile({ variant = 'a' }: { variant?: 'a' | 'b' }) {
         await syncStatementLinesFromApi();
         setMessage('明細を仕訳に紐付けました。仕訳件数は増えていません。');
       } else {
-        linkStatementToTransaction(selected.id, 'tx-mouse');
-        setMessage('デモデータ上で紐付けました。');
+        setMessage('紐付ける仕訳がありません。');
       }
       if (variant === 'b') navigate('/pc/ledger');
     } catch {

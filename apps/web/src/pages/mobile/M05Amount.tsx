@@ -15,7 +15,7 @@ export function M05Amount() {
   if (!receipt) {
     return (
       <>
-        <p className="muted">原本がありません。</p>
+        <p>原本がありません。</p>
         <Button onClick={() => navigate('/m/home')}>ホームへ</Button>
       </>
     );

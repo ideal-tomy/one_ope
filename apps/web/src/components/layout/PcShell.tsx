@@ -4,14 +4,16 @@ import { useDemo } from '../../lib/demoStore';
 import './layout.css';
 
 const items = [
-  { path: '/pc/import', label: 'ホーム' },
-  { path: '/pc/search', label: '取引' },
+  { path: '/pc/home', label: 'ホーム' },
+  { path: '/pc/import', label: '明細取込' },
+  { path: '/pc/search', label: '原本検索' },
   { path: '/pc/reconcile', label: '明細照合' },
   { path: '/pc/invoices', label: '請求書' },
   { path: '/pc/ledger', label: '帳簿' },
-  { path: '/pc/import', label: '役員報酬' },
-  { path: '/pc/import', label: '固定資産' },
+  { path: '/pc/officers', label: '役員報酬' },
+  { path: '/pc/assets', label: '固定資産' },
   { path: '/pc/statements', label: '決算資料' },
+  { path: '/pc/close', label: '締め' },
   { path: '/pc/settings', label: '設定' },
 ];
 
@@ -50,7 +52,7 @@ export function PcShell() {
     if (label === '帳簿') {
       return location.pathname.startsWith('/pc/ledger');
     }
-    if (label === '取引') {
+    if (label === '原本検索') {
       return location.pathname.startsWith('/pc/search');
     }
     if (label === '設定') {
@@ -59,8 +61,20 @@ export function PcShell() {
     if (label === '決算資料') {
       return location.pathname.startsWith('/pc/statements');
     }
+    if (label === '役員報酬') {
+      return location.pathname.startsWith('/pc/officers');
+    }
+    if (label === '固定資産') {
+      return location.pathname.startsWith('/pc/assets');
+    }
+    if (label === '締め') {
+      return location.pathname.startsWith('/pc/close');
+    }
     if (label === 'ホーム') {
-      return location.pathname === '/pc/import';
+      return location.pathname === '/pc/home' || location.pathname === '/pc';
+    }
+    if (label === '明細取込') {
+      return location.pathname.startsWith('/pc/import');
     }
     return false;
   };
