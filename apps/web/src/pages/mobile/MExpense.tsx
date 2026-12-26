@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AccountChips } from '../../components/mobile/AccountChips';
 import { Button } from '../../components/ui/Button';
 import { fetchExpenseAccounts, type AccountRow } from '../../lib/booksApi';
 import { registerManualExpense } from '../../lib/receiptApi';
@@ -41,7 +42,7 @@ export function MExpense() {
         amountYen,
         accountName: account,
       });
-      navigate('/m/calendar');
+      navigate('/m/ledger', { replace: true, state: { notice: '登録しました。' } });
     } catch (err) {
       setError(err instanceof Error ? err.message : '登録に失敗しました。');
     } finally {
@@ -87,17 +88,8 @@ export function MExpense() {
       </div>
       <div className="field-row">
         <div className="field-row-label">科目</div>
-        <div className="field-row-value chip-row">
-          {accounts.map((row) => (
-            <button
-              key={row.id}
-              type="button"
-              className={`chip${account === row.name ? ' active' : ''}`}
-              onClick={() => setAccount(row.name)}
-            >
-              {row.name}
-            </button>
-          ))}
+        <div className="field-row-value kv-scroll">
+          <AccountChips accounts={accounts} selected={account} onSelect={setAccount} />
         </div>
       </div>
       {error && (

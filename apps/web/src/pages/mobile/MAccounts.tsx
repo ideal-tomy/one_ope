@@ -22,8 +22,10 @@ export function MAccounts() {
       {rows.map((row) => (
         <Link key={row.id} to={`/m/gl/${row.id}`} className="tx-row">
           <span>{row.code}</span>
-          <span>{row.name}</span>
-          <span />
+          <span className="tx-row-main">{row.name}</span>
+          <span className="list-row-chevron" aria-hidden>
+            ›
+          </span>
         </Link>
       ))}
     </>

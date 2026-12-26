@@ -1,71 +1,41 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { HomeIcon } from '../../components/mobile/HomeIcons';
 import { Button } from '../../components/ui/Button';
 import { fetchExpenses, type ExpenseRow } from '../../lib/api';
 import { useDemo } from '../../lib/demoStore';
 import { formatShortDate, formatYen } from '../../lib/format';
-
-function monthKey(isoDate: string) {
-  return isoDate.slice(0, 7);
-}
-
-function currentMonthKey() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
+import { useReceiptUpload } from '../../lib/useReceiptUpload';
 
 export function M01Home() {
-  const navigate = useNavigate();
-  const { uploadAndStart, state } = useDemo();
+  const { state } = useDemo();
+  const { busy, error: uploadError, send } = useReceiptUpload();
+  const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const fileInputId = useId();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [registered, setRegistered] = useState<ExpenseRow[]>([]);
-  const [reviewCount, setReviewCount] = useState(0);
-  const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [recent, setRecent] = useState<ExpenseRow[]>([]);
+  const [reviewIds, setReviewIds] = useState<string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     void Promise.all([fetchExpenses('registered'), fetchExpenses('needs_review')])
       .then(([reg, reviews]) => {
         if (cancelled) return;
-        setRegistered(reg.expenses);
-        setReviewCount(reviews.expenses.length);
-        setLoaded(true);
+        setRecent(reg.expenses.slice(0, 3));
+        setReviewIds(reviews.expenses.map((row) => row.id));
       })
       .catch(() => {
-        if (!cancelled) setError('登録内容を読めませんでした。');
+        if (!cancelled) setLoadError('登録内容を読めませんでした。');
       });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const monthRows = useMemo(() => {
-    const latest = registered.find((row) => row.transactionDate)?.transactionDate;
-    const month = latest ? monthKey(latest) : currentMonthKey();
-    return registered.filter((row) => row.transactionDate?.startsWith(month));
-  }, [registered]);
-
-  const monthTotal = monthRows.reduce((sum, row) => sum + row.amountYen, 0);
-  const recent = registered.slice(0, 3);
-  const pendingCount = state.heldReceipts.length + reviewCount;
-
-  const pickFile = async (file: File | undefined) => {
-    if (!file) return;
-    setError(null);
-    setBusy(true);
-    try {
-      await uploadAndStart(file);
-      navigate('/m/capture/preview');
-    } catch {
-      setError('送信に失敗しました。通信を確認してください。');
-    } finally {
-      setBusy(false);
-    }
-  };
+  const heldIds = new Set(state.heldReceipts.map((draft) => draft.documentId));
+  const pendingCount =
+    state.heldReceipts.length + reviewIds.filter((id) => !heldIds.has(id)).length;
+  const error = uploadError ?? loadError;
 
   return (
     <div className="home-stack">
@@ -75,112 +45,74 @@ export function M01Home() {
         </div>
       )}
 
-      <Link to="/m/calendar" className="home-card home-status">
-        <div>
-          <h2 className="home-card-title">今月の経費</h2>
-          <p className="home-card-meta">{loaded ? `登録 ${monthRows.length}件` : '確認中'}</p>
-        </div>
-        <div className="home-month-amount">{loaded ? formatYen(monthTotal) : '—'}</div>
-      </Link>
-
-      <section className="home-card" aria-labelledby="home-register-title">
-        <h2 id="home-register-title" className="home-card-title">
-          登録
-        </h2>
-        <Button fullWidth disabled={busy} onClick={() => navigate('/m/capture')}>
+      <section aria-label="登録">
+        <Button fullWidth disabled={busy} onClick={() => cameraRef.current?.click()}>
           <span className="home-primary-label">
             <HomeIcon name="camera" />
-            領収書を撮る
+            {busy ? '送信しています' : '領収書を撮る'}
           </span>
         </Button>
         <input
+          ref={cameraRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="visually-hidden"
+          tabIndex={-1}
+          aria-hidden
+          onChange={(e) => void send(e.target.files?.[0])}
+        />
+        <input
           ref={fileRef}
-          id={fileInputId}
           type="file"
           accept="image/*,application/pdf"
           className="visually-hidden"
-          onChange={(e) => void pickFile(e.target.files?.[0])}
+          tabIndex={-1}
+          aria-hidden
+          onChange={(e) => void send(e.target.files?.[0])}
         />
-        <div className="home-tile-grid">
+        <div className="text-link-row">
           <button
             type="button"
-            className="home-tile"
+            className="text-link"
             disabled={busy}
             onClick={() => fileRef.current?.click()}
           >
-            <HomeIcon name="image" well />
-            <span>写真を選ぶ</span>
+            写真を選ぶ
           </button>
-          <Link to="/m/expense" className="home-tile">
-            <HomeIcon name="edit" well />
-            <span>経費を手入力</span>
-          </Link>
-          <Link to="/m/sales" className="home-tile">
-            <HomeIcon name="sales" well />
-            <span>売上を入力</span>
-          </Link>
-          <Link to="/m/invoices" className="home-tile">
-            <HomeIcon name="invoice" well />
-            <span>請求書</span>
+          <Link to="/m/expense" className="text-link">
+            手入力
           </Link>
         </div>
       </section>
 
-      {recent.length > 0 && (
-        <section className="home-card" aria-labelledby="home-recent-title">
-          <h2 id="home-recent-title" className="home-card-title">
-            直近の登録
-          </h2>
-          {recent.map((row) => (
-            <Link key={row.id} to="/m/ledger" className="tx-row">
-              <span>{row.transactionDate ? formatShortDate(row.transactionDate) : '—'}</span>
-              <span>{row.vendorName || '取引先未入力'}</span>
-              <span className="amount-inline">{formatYen(row.amountYen)}</span>
-            </Link>
-          ))}
-        </section>
+      {pendingCount > 0 && (
+        <Link to="/m/pending" className="list-row list-row-attention">
+          <span>確認待ち</span>
+          <span className="list-row-value">{pendingCount}件</span>
+        </Link>
       )}
 
-      <section className="home-card" aria-labelledby="home-review-title">
-        <h2 id="home-review-title" className="home-card-title">
-          確認
+      <section aria-labelledby="home-recent-title">
+        <h2 id="home-recent-title" className="list-heading">
+          直近の登録
         </h2>
-        <div className="home-tile-grid">
-          <Link to="/m/calendar" className="home-tile">
-            <HomeIcon name="calendar" well />
-            <span>カレンダー</span>
+        {recent.length === 0 && <p className="muted">まだ登録はありません。</p>}
+        {recent.map((row) => (
+          <Link key={row.id} to="/m/ledger" className="tx-row">
+            <span>{row.transactionDate ? formatShortDate(row.transactionDate) : '—'}</span>
+            <span className="tx-row-main">{row.vendorName || '取引先未入力'}</span>
+            <span className="amount-inline">{formatYen(row.amountYen)}</span>
           </Link>
-          <Link to="/m/books" className="home-tile">
-            <HomeIcon name="ledger" well />
-            <span>帳簿</span>
-          </Link>
-          <Link to="/m/search" className="home-tile">
-            <HomeIcon name="search" well />
-            <span>原本を探す</span>
-          </Link>
-          <Link to="/m/pending" className="home-tile">
-            <HomeIcon name="pending" well />
-            <span>確認待ち</span>
-            {pendingCount > 0 && <span className="home-tile-count">{pendingCount}件</span>}
-          </Link>
-          <Link to="/m/reconcile" className="home-tile">
-            <HomeIcon name="reconcile" well />
-            <span>明細照合</span>
-          </Link>
-          <Link to="/m/statements" className="home-tile">
-            <HomeIcon name="sales" well />
-            <span>決算</span>
-          </Link>
-          <Link to="/m/close" className="home-tile">
-            <HomeIcon name="pending" well />
-            <span>締め</span>
-          </Link>
-          <Link to="/m/settings" className="home-tile">
-            <HomeIcon name="settings" well />
-            <span>設定</span>
-          </Link>
-        </div>
+        ))}
       </section>
+
+      <Link to="/m/books" className="list-row">
+        <span>帳簿を見る</span>
+        <span className="list-row-chevron" aria-hidden>
+          ›
+        </span>
+      </Link>
     </div>
   );
 }

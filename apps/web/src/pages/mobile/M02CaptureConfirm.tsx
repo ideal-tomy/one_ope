@@ -1,34 +1,35 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { ReceiptPreview } from '../../components/ui/ReceiptPreview';
 import { useDemo } from '../../lib/demoStore';
+import type { NoticeState } from '../../lib/useReceiptUpload';
 
 export function M02CaptureConfirm() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const notice = (location.state as NoticeState)?.notice;
   const { state, waitForActiveOcr } = useDemo();
   const receipt = state.activeReceipt;
-  const [waiting, setWaiting] = useState(receipt?.ocrStatus === 'processing');
   const [ocrError, setOcrError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!receipt?.documentId || receipt.ocrStatus !== 'processing') {
-      setWaiting(false);
-      return;
-    }
-    let cancelled = false;
-    setWaiting(true);
-    void waitForActiveOcr()
-      .catch(() => {
+    if (!receipt) return;
+    if (receipt.ocrStatus === 'processing' && receipt.documentId) {
+      let cancelled = false;
+      void waitForActiveOcr().catch(() => {
         if (!cancelled) setOcrError('読み取れませんでした。内容は手で直せます。');
-      })
-      .finally(() => {
-        if (!cancelled) setWaiting(false);
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [receipt?.documentId, receipt?.ocrStatus, waitForActiveOcr]);
+      return () => {
+        cancelled = true;
+      };
+    }
+    navigate(receipt.unreadableAmount ? '/m/amount' : '/m/confirm', {
+      replace: true,
+      state: notice ? { notice } : null,
+    });
+    return undefined;
+  }, [receipt, waitForActiveOcr, navigate, notice]);
 
   if (!receipt) {
     return (
@@ -43,19 +44,19 @@ export function M02CaptureConfirm() {
 
   return (
     <>
-      <p className="muted">{waiting ? '読み取っています' : '文字が読めるか確かめてください。'}</p>
-      {ocrError && (
+      {notice && <p className="notice-line">{notice}</p>}
+      {ocrError ? (
         <div className="error-banner" role="alert">
           {ocrError}
         </div>
+      ) : (
+        <p className="muted" role="status">
+          読み取っています
+        </p>
       )}
 
       {receipt.previewUrl ? (
-        <img
-          src={receipt.previewUrl}
-          alt="撮影した領収書"
-          className="capture-preview-image"
-        />
+        <img src={receipt.previewUrl} alt="撮影した領収書" className="capture-preview-image" />
       ) : (
         <ReceiptPreview
           vendor={receipt.vendor}
@@ -65,31 +66,15 @@ export function M02CaptureConfirm() {
         />
       )}
 
-      <p className="muted" style={{ marginTop: 16 }}>
-        全体が写っていますか？
-      </p>
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-        <Button variant="secondary" type="button">
-          拡大
-        </Button>
-        <Button variant="secondary" type="button">
-          回転
-        </Button>
-      </div>
-
       <div className="mobile-action-bar">
-        <Button variant="secondary" fullWidth onClick={() => navigate('/m/capture')}>
+        <Button variant="secondary" onClick={() => navigate('/m/capture')}>
           撮り直す
         </Button>
-        <Button
-          fullWidth
-          disabled={waiting}
-          onClick={() =>
-            navigate(receipt.unreadableAmount ? '/m/amount' : '/m/confirm')
-          }
-        >
-          {waiting ? '読み取っています' : '内容を確認する'}
-        </Button>
+        {ocrError && (
+          <Button className="action-main" onClick={() => navigate('/m/confirm')}>
+            手で直す
+          </Button>
+        )}
       </div>
     </>
   );

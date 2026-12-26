@@ -131,12 +131,11 @@ export function MCalendar() {
             <button
               key={row.id}
               type="button"
-              className="tx-row"
-              style={{ width: '100%', border: 0, background: 'transparent', textAlign: 'left' }}
+              className="tx-row tx-row-button"
               onClick={() => void openOriginal(row)}
             >
               <span>{row.transactionDate ? formatShortDate(row.transactionDate) : '—'}</span>
-              <span>{row.vendorName || '取引先未入力'}</span>
+              <span className="tx-row-main">{row.vendorName || '取引先未入力'}</span>
               <span className="amount-inline">{formatYen(row.amountYen)}</span>
             </button>
           ))}

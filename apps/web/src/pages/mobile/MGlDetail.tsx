@@ -26,27 +26,32 @@ export function MGlDetail() {
 
   return (
     <>
-      <p>
-        {gl.account.name}　期末 {formatYen(gl.closingBalanceYen)}
-      </p>
-      <p className="muted">
-        期首 {formatYen(gl.openingDebitYen - gl.openingCreditYen)}　当期{' '}
-        {formatYen(gl.periodDebitYen - gl.periodCreditYen)}
-      </p>
+      <div className="entry">
+        <div className="entry-line">
+          <span className="entry-title">{gl.account.name}</span>
+          <span className="entry-title">期末 {formatYen(gl.closingBalanceYen)}</span>
+        </div>
+        <div className="entry-line entry-sub">
+          <span>期首 {formatYen(gl.openingDebitYen - gl.openingCreditYen)}</span>
+          <span>当期 {formatYen(gl.periodDebitYen - gl.periodCreditYen)}</span>
+        </div>
+      </div>
       {gl.lines.map((line) => (
         <div key={`${line.entryId}-${line.debitYen}-${line.creditYen}`} className="tx-row">
           <span>{formatShortDate(line.entryDate)}</span>
-          <span>
+          <span className="tx-row-main">
             {line.description || line.memo || '仕訳'}
             {line.documentId ? (
-              <div className="tx-row-meta">
+              <>
+                {' '}
                 <a href={`/api/documents/${line.documentId}/file`}>原本</a>
-              </div>
+              </>
             ) : null}
           </span>
           <span className="amount-inline">{formatYen(line.debitYen || line.creditYen)}</span>
         </div>
       ))}
+      {gl.lines.length === 0 && <p className="muted">当期の仕訳はありません。</p>}
     </>
   );
 }

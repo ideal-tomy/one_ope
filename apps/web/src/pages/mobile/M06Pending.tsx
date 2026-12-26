@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button } from '../../components/ui/Button';
 import { fetchExpenses, type ExpenseRow } from '../../lib/api';
 import { useDemo } from '../../lib/demoStore';
 import { formatShortDate, formatYen } from '../../lib/format';
@@ -37,43 +36,41 @@ export function M06Pending() {
       )}
 
       {state.heldReceipts.map((draft) => (
-        <div key={draft.id} className="tx-row" style={{ gridTemplateColumns: '52px 1fr auto' }}>
-          <span>{formatShortDate(draft.date)}</span>
-          <span>
-            {draft.vendor || '取引先未入力'}
-            <div className="tx-row-meta">保留</div>
-          </span>
-          <span>
-            <div className="amount-inline">{formatYen(draft.amountYen)}</div>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                resumeHeldReceipt(draft.id);
-                navigate('/m/confirm');
-              }}
-            >
-              再開
-            </Button>
-          </span>
-        </div>
-      ))}
-
-      {reviews.map((row) => (
         <button
-          key={row.id}
+          key={draft.id}
           type="button"
-          className="tx-row"
-          style={{ width: '100%', border: 0, background: 'transparent', textAlign: 'left' }}
-          onClick={() => void openReview(row.id)}
+          className="tx-row tx-row-button tx-row-2"
+          onClick={() => {
+            resumeHeldReceipt(draft.id);
+            navigate('/m/confirm');
+          }}
         >
-          <span>{row.transactionDate ? formatShortDate(row.transactionDate) : '—'}</span>
-          <span>
-            {row.vendorName || '取引先未入力'}
-            <div className="tx-row-meta">要確認</div>
+          <span>{formatShortDate(draft.date)}</span>
+          <span className="tx-row-main">
+            {draft.vendor || '取引先未入力'}
+            <span className="tx-row-meta">保留・押すと再開</span>
           </span>
-          <span className="amount-inline">{formatYen(row.amountYen)}</span>
+          <span className="amount-inline">{formatYen(draft.amountYen)}</span>
         </button>
       ))}
+
+      {reviews
+        .filter((row) => !state.heldReceipts.some((draft) => draft.documentId === row.id))
+        .map((row) => (
+          <button
+            key={row.id}
+            type="button"
+            className="tx-row tx-row-button tx-row-2"
+            onClick={() => void openReview(row.id)}
+          >
+            <span>{row.transactionDate ? formatShortDate(row.transactionDate) : '—'}</span>
+            <span className="tx-row-main">
+              {row.vendorName || '取引先未入力'}
+              <span className="tx-row-meta">要確認</span>
+            </span>
+            <span className="amount-inline">{formatYen(row.amountYen)}</span>
+          </button>
+        ))}
 
       {empty && !error && <p>確認待ちはありません。</p>}
     </>

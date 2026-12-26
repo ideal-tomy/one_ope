@@ -18,6 +18,18 @@ async function requireExpenseAccount(db: D1Database, accountId: string) {
   }
 }
 
+async function findSameOriginal(db: D1Database, hash: string, exceptId?: string) {
+  return db
+    .prepare(
+      `SELECT id, status FROM documents
+       WHERE company_id = ? AND content_sha256 = ? AND id != ? AND status != 'excluded'
+       ORDER BY CASE status WHEN 'registered' THEN 0 ELSE 1 END, created_at
+       LIMIT 1`,
+    )
+    .bind(DEMO_COMPANY_ID, hash, exceptId ?? '')
+    .first<{ id: string; status: string }>();
+}
+
 export const documents = new Hono<AppEnv>();
 
 documents.use('*', requireAuth);
@@ -30,9 +42,20 @@ documents.post('/', async (c) => {
   }
   const file = fileEntry as Blob & { name?: string; type?: string };
 
-  const documentId = crypto.randomUUID();
   const bytes = await file.arrayBuffer();
   const hash = await sha256Hex(bytes);
+  const same = await findSameOriginal(c.env.DB, hash);
+  if (same) {
+    return c.json({
+      ok: true,
+      duplicate: true,
+      documentId: same.id,
+      status: same.status,
+      proposals: proposalsFromDocument({}),
+    });
+  }
+
+  const documentId = crypto.randomUUID();
   const r2Key = `co-minato/${documentId}/original`;
 
   await c.env.BUCKET.put(r2Key, bytes, {
@@ -302,7 +325,7 @@ documents.post('/:documentId/register', async (c) => {
   }
 
   const doc = await c.env.DB.prepare(
-    `SELECT id, status, amount_yen, transaction_date, item_summary, vendor_name
+    `SELECT id, status, amount_yen, transaction_date, item_summary, vendor_name, content_sha256
      FROM documents WHERE id = ?`,
   )
     .bind(documentId)
@@ -313,6 +336,7 @@ documents.post('/:documentId/register', async (c) => {
       transaction_date: string | null;
       item_summary: string | null;
       vendor_name: string | null;
+      content_sha256: string | null;
     }>();
 
   if (!doc) {
@@ -320,6 +344,20 @@ documents.post('/:documentId/register', async (c) => {
   }
   if (doc.status === 'registered') {
     return c.json({ ok: true, duplicate: true });
+  }
+  if (doc.content_sha256) {
+    const same = await findSameOriginal(c.env.DB, doc.content_sha256, documentId);
+    if (same?.status === 'registered') {
+      return c.json(
+        {
+          ok: false,
+          error: 'same_original',
+          documentId: same.id,
+          message: '同じ領収書は登録済みです',
+        },
+        409,
+      );
+    }
   }
 
   const periodId = body.periodId ?? DEFAULT_PERIOD_ID;

@@ -1,85 +1,62 @@
-import { useId, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { CaptureTips } from '../../components/mobile/CaptureTips';
+import { useRef } from 'react';
+import { Link } from 'react-router-dom';
+import { HomeIcon } from '../../components/mobile/HomeIcons';
 import { Button } from '../../components/ui/Button';
-import { useDemo } from '../../lib/demoStore';
+import { useReceiptUpload } from '../../lib/useReceiptUpload';
 
 export function M02Capture() {
-  const navigate = useNavigate();
-  const { uploadAndStart } = useDemo();
-  const cameraInputId = useId();
-  const fileInputId = useId();
+  const { busy, error, send } = useReceiptUpload();
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleFile = async (file: File | undefined) => {
-    if (!file) return;
-    setError(null);
-    setUploading(true);
-    try {
-      await uploadAndStart(file);
-      navigate('/m/capture/preview');
-    } catch {
-      setError('送信に失敗しました。通信を確認して、もう一度お試しください。');
-    } finally {
-      setUploading(false);
-    }
-  };
 
   return (
-    <>
+    <div className="home-stack">
       {error && (
         <div className="error-banner" role="alert">
           {error}
         </div>
       )}
-      <CaptureTips />
-
-      <div className="capture-frame" aria-hidden>
-        <div className="capture-frame-inner" />
-        <p className="muted capture-frame-caption">領収書全体が入るように撮影します</p>
-      </div>
-
-      <input
-        ref={cameraRef}
-        id={cameraInputId}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="visually-hidden"
-        onChange={(e) => void handleFile(e.target.files?.[0])}
-      />
-      <input
-        ref={fileRef}
-        id={fileInputId}
-        type="file"
-        accept="image/*,application/pdf"
-        className="visually-hidden"
-        onChange={(e) => void handleFile(e.target.files?.[0])}
-      />
-
-      <div className="stack-8" style={{ marginTop: 24 }}>
-        <Button
-          fullWidth
-          disabled={uploading}
-          onClick={() => cameraRef.current?.click()}
-        >
-          {uploading ? '読み取っています…' : 'カメラで撮る'}
+      <section aria-label="登録">
+        <Button fullWidth disabled={busy} onClick={() => cameraRef.current?.click()}>
+          <span className="home-primary-label">
+            <HomeIcon name="camera" />
+            {busy ? '送信しています' : 'カメラで撮る'}
+          </span>
         </Button>
-        <Button
-          variant="secondary"
-          fullWidth
-          disabled={uploading}
-          onClick={() => fileRef.current?.click()}
-        >
-          写真・PDFを選ぶ
-        </Button>
-      </div>
-      <p className="muted" style={{ marginTop: 16 }}>
-        読取後に日付と金額を確認します。
-      </p>
-    </>
+        <input
+          ref={cameraRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="visually-hidden"
+          tabIndex={-1}
+          aria-hidden
+          onChange={(e) => void send(e.target.files?.[0])}
+        />
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*,application/pdf"
+          className="visually-hidden"
+          tabIndex={-1}
+          aria-hidden
+          onChange={(e) => void send(e.target.files?.[0])}
+        />
+        <div className="text-link-row">
+          <button
+            type="button"
+            className="text-link"
+            disabled={busy}
+            onClick={() => fileRef.current?.click()}
+          >
+            写真・PDFを選ぶ
+          </button>
+          <Link to="/m/expense" className="text-link">
+            手入力
+          </Link>
+        </div>
+      </section>
+      <p className="muted">四隅と合計が写るように撮ります。</p>
+    </div>
   );
 }

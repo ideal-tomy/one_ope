@@ -29,6 +29,8 @@ import type {
   ScenarioFlags,
 } from './types';
 
+export type UploadOutcome = { next: string; notice?: string };
+
 type DemoContextValue = {
   state: DemoState;
   resetDemo: () => void;
@@ -41,7 +43,7 @@ type DemoContextValue = {
   markImportDone: () => void;
   linkStatementToTransaction: (statementId: string, transactionId: string) => void;
   ingestUploadResponse: (response: DocumentUploadResponse, previewUrl?: string) => void;
-  uploadAndStart: (file: File) => Promise<void>;
+  uploadAndStart: (file: File) => Promise<UploadOutcome>;
   waitForActiveOcr: () => Promise<void>;
   syncStatementLinesFromApi: () => Promise<void>;
   pendingCount: number;
@@ -209,14 +211,29 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const uploadAndStart = useCallback(async (file: File) => {
-    const previewUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined;
+  const uploadAndStart = useCallback(async (file: File): Promise<UploadOutcome> => {
     const response = await uploadReceipt(file);
+    if (response.duplicate) {
+      if (response.status === 'registered') {
+        return { next: '/m/ledger', notice: '同じ領収書は登録済みです。' };
+      }
+      if (response.status === 'processing') {
+        setState((prev) => ({
+          ...prev,
+          activeReceipt: draftFromUpload(response, `/api/documents/${response.documentId}/file`),
+        }));
+        return { next: '/m/capture/preview', notice: '同じ領収書を読み取っています。' };
+      }
+      await resumeDocument(response.documentId);
+      return { next: '/m/confirm', notice: '同じ領収書が確認待ちにあります。' };
+    }
+    const previewUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined;
     setState((prev) => ({
       ...prev,
       activeReceipt: draftFromUpload(response, previewUrl),
     }));
-  }, []);
+    return { next: '/m/capture/preview' };
+  }, [resumeDocument]);
 
   const waitForActiveOcr = useCallback(async () => {
     const current = stateRef.current.activeReceipt;

@@ -14,6 +14,7 @@
   --space-4: 16px;
   --radius: 4px;
   --tap-min: 48px;
+  --row-min: 36px;
   --font-heading: 20px;
   --font-body: 16px;
   --font-small: 14px;
@@ -24,6 +25,15 @@
   --lh-amount: 1.2;
   --pc-menu: 200px;
   --pc-table: 15px;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --font-heading: 16px;
+    --font-body: 14px;
+    --font-small: 12px;
+    --font-amount: 20px;
+  }
 }
 
 *,

@@ -2,7 +2,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { HomeIcon } from '../mobile/HomeIcons';
 import './layout.css';
 
-const ACTION_BAR_PATHS = new Set(['/m/capture', '/m/capture/preview', '/m/confirm', '/m/amount']);
+const ACTION_BAR_PATHS = new Set(['/m/capture/preview', '/m/confirm', '/m/amount']);
 
 function canGoBackInApp() {
   const state = window.history.state as { idx?: number } | null;

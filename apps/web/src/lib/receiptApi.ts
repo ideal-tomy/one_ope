@@ -10,6 +10,7 @@ export type ReceiptProposal = {
 
 export type DocumentUploadResponse = {
   ok: boolean;
+  duplicate?: boolean;
   documentId: string;
   jobId?: string;
   status: string;

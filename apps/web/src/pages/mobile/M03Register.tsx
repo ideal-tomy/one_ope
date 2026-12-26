@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { OcrField } from '../../components/mobile/OcrField';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { AccountChips } from '../../components/mobile/AccountChips';
 import { Button } from '../../components/ui/Button';
-import { FieldRow } from '../../components/ui/FieldRow';
 import { ReceiptPreview } from '../../components/ui/ReceiptPreview';
 import { fetchExpenseAccounts, type AccountRow } from '../../lib/booksApi';
 import { useDemo } from '../../lib/demoStore';
-import type { UsageKind } from '../../lib/types';
 import { formatLongDate, formatYen } from '../../lib/format';
+import type { UsageKind } from '../../lib/types';
+import type { NoticeState } from '../../lib/useReceiptUpload';
 
 const paymentSources = ['法人カード', '個人カード', '会社の現金', '自分の現金'];
+const usageOptions: UsageKind[] = ['仕事用', '私用', '両方'];
 
 export function M03Register() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const notice = (location.state as NoticeState)?.notice;
   const { state, updateActiveReceipt, holdActiveReceipt, registerActiveReceipt } = useDemo();
   const [paymentSheetOpen, setPaymentSheetOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -26,83 +29,105 @@ export function M03Register() {
 
   if (!receipt) {
     return (
-      <>
+      <div className="home-stack">
         <p>確認中の領収書がありません。</p>
         <Button fullWidth onClick={() => navigate('/m/capture')}>
           領収書を撮る
         </Button>
-        <Button variant="secondary" fullWidth onClick={() => navigate('/m/pending')}>
-          確認待ちへ
-        </Button>
-      </>
+      </div>
     );
   }
 
   const vendor = receipt.vendor || '取引先未入力';
 
-  const fromOcr = Boolean(receipt.documentId);
+  const submit = async () => {
+    setSubmitError(null);
+    if (!receipt.amountYen || receipt.amountYen <= 0) {
+      navigate('/m/amount');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await registerActiveReceipt({ vendor: receipt.vendor || vendor });
+      navigate('/m/done', { replace: true });
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : '登録できませんでした。');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <>
-      <p className="muted">領収書と見比べて直せます。</p>
+      {notice && <p className="notice-line">{notice}</p>}
 
       {receipt.previewUrl ? (
-        <img src={receipt.previewUrl} alt="" className="capture-preview-image compact" />
+        <img src={receipt.previewUrl} alt="領収書" className="capture-preview-image compact" />
       ) : (
         <ReceiptPreview vendor={vendor} date={receipt.date} item={receipt.item} amountYen={receipt.amountYen} />
       )}
 
-      <div className="amount-hero">
+      <div className="amount-line">
         <span className="muted">税込金額</span>
-        <div className="amount-row">
-          <div className="amount">{formatYen(receipt.amountYen)}</div>
-          <Button variant="secondary" onClick={() => navigate('/m/amount')}>
-            修正
-          </Button>
-        </div>
-        {fromOcr && <p className="ocr-hint">読み取った金額です。違う場合は修正してください。</p>}
-      </div>
-
-      <div className="ocr-fields">
-        <OcrField label="日付" fromOcr={fromOcr}>
-          {receipt.date ? formatLongDate(receipt.date) : '未入力'}
-        </OcrField>
-        <OcrField label="取引先" fromOcr={fromOcr}>
-          {vendor}
-        </OcrField>
-        <OcrField label="品目" fromOcr={fromOcr}>
-          {receipt.item || '未入力'}
-        </OcrField>
-        {receipt.registrationNumber && (
-          <OcrField label="登録番号" fromOcr={fromOcr}>
-            {receipt.registrationNumber}
-          </OcrField>
-        )}
-      </div>
-
-      <FieldRow label="用途">
-        <UsageToggle usage={receipt.usage} onChange={(usage) => updateActiveReceipt({ usage })} />
-      </FieldRow>
-      <FieldRow label="支払元">
-        <button type="button" className="btn btn-ghost" onClick={() => setPaymentSheetOpen(true)}>
-          {receipt.paymentSource}
+        <span className="amount">{formatYen(receipt.amountYen)}</span>
+        <button type="button" className="text-link" onClick={() => navigate('/m/amount', { state: { fromConfirm: true } })}>
+          修正
         </button>
-      </FieldRow>
-      <FieldRow label="科目">
-        {receipt.account} <span className="muted">候補</span>
-      </FieldRow>
-      <div className="chip-row" style={{ marginTop: 8 }}>
-        {accounts.map((row) => (
-          <button
-            key={row.id}
-            type="button"
-            className={`chip${receipt.account === row.name ? ' active' : ''}`}
-            onClick={() => updateActiveReceipt({ account: row.name })}
-          >
-            {row.name}
-          </button>
-        ))}
       </div>
+
+      <dl className="kv-list">
+        <div className="kv-row">
+          <dt>日付</dt>
+          <dd>{receipt.date ? formatLongDate(receipt.date) : '未入力'}</dd>
+        </div>
+        <div className="kv-row">
+          <dt>取引先</dt>
+          <dd>{vendor}</dd>
+        </div>
+        {receipt.item && (
+          <div className="kv-row">
+            <dt>品目</dt>
+            <dd>{receipt.item}</dd>
+          </div>
+        )}
+        <div className="kv-row">
+          <dt>支払元</dt>
+          <dd>
+            <button type="button" className="text-link" onClick={() => setPaymentSheetOpen(true)}>
+              {receipt.paymentSource}
+            </button>
+          </dd>
+        </div>
+        <div className="kv-row">
+          <dt>用途</dt>
+          <dd>
+            <div className="segmented" role="radiogroup" aria-label="用途">
+              {usageOptions.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  role="radio"
+                  aria-checked={receipt.usage === option}
+                  className={receipt.usage === option ? 'active' : ''}
+                  onClick={() => updateActiveReceipt({ usage: option })}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+          </dd>
+        </div>
+        <div className="kv-row">
+          <dt>科目</dt>
+          <dd className="kv-scroll">
+            <AccountChips
+              accounts={accounts}
+              selected={receipt.account}
+              onSelect={(account) => updateActiveReceipt({ account })}
+            />
+          </dd>
+        </div>
+      </dl>
 
       {submitError && (
         <div className="error-banner" role="alert">
@@ -113,7 +138,6 @@ export function M03Register() {
       <div className="mobile-action-bar">
         <Button
           variant="secondary"
-          fullWidth
           disabled={submitting}
           onClick={() => {
             holdActiveReceipt();
@@ -122,29 +146,8 @@ export function M03Register() {
         >
           あとで確認
         </Button>
-        <Button
-          fullWidth
-          disabled={submitting}
-          onClick={() => {
-            void (async () => {
-              setSubmitError(null);
-              setSubmitting(true);
-              try {
-                if (!receipt.amountYen || receipt.amountYen <= 0) {
-                  navigate('/m/amount');
-                  return;
-                }
-                await registerActiveReceipt({ vendor: receipt.vendor || vendor });
-                navigate('/m/done');
-              } catch {
-                setSubmitError('登録できませんでした。通信を確認して、もう一度お試しください。');
-              } finally {
-                setSubmitting(false);
-              }
-            })();
-          }}
-        >
-          {submitting ? '登録しています…' : '登録する'}
+        <Button className="action-main" disabled={submitting} onClick={() => void submit()}>
+          {submitting ? '登録しています' : '登録する'}
         </Button>
       </div>
 
@@ -162,30 +165,6 @@ export function M03Register() {
   );
 }
 
-function UsageToggle({
-  usage,
-  onChange,
-}: {
-  usage: UsageKind;
-  onChange: (u: UsageKind) => void;
-}) {
-  const options: UsageKind[] = ['仕事用', '私用', '両方'];
-  return (
-    <div className="usage-toggle">
-      {options.map((option) => (
-        <button
-          key={option}
-          type="button"
-          className={usage === option ? 'active' : ''}
-          onClick={() => onChange(option)}
-        >
-          {option}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function PaymentSheet({
   selected,
   onClose,
@@ -198,24 +177,24 @@ function PaymentSheet({
   return (
     <div className="sheet-backdrop" role="dialog" aria-label="支払元の選択">
       <div className="sheet">
-        <h2 className="page-title">支払元を選ぶ</h2>
-        <div className="stack-8">
-          {paymentSources.map((source) => (
-            <button
-              key={source}
-              type="button"
-              className={`btn btn-block${selected === source ? ' btn-primary' : ' btn-secondary'}`}
-              onClick={() => onSelect(source)}
-            >
-              {source}
-              {selected === source ? '（選択中）' : ''}
-            </button>
-          ))}
+        <h2 className="list-heading">支払元</h2>
+        {paymentSources.map((source) => (
+          <button
+            key={source}
+            type="button"
+            className={`list-row sheet-option${selected === source ? ' selected' : ''}`}
+            aria-pressed={selected === source}
+            onClick={() => onSelect(source)}
+          >
+            <span>{source}</span>
+            {selected === source && <span className="list-row-value">選択中</span>}
+          </button>
+        ))}
+        <div className="sheet-actions">
+          <Button variant="secondary" onClick={onClose}>
+            閉じる
+          </Button>
         </div>
-        <div style={{ marginTop: 16 }} />
-        <Button variant="secondary" fullWidth onClick={onClose}>
-          閉じる
-        </Button>
       </div>
     </div>
   );

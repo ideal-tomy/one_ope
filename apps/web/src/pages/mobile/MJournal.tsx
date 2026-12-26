@@ -38,11 +38,11 @@ export function MJournal() {
         const amount = entryLines.reduce((sum, line) => sum + line.debit_yen, 0);
         const documentId = entryLines.find((line) => line.document_id)?.document_id;
         return (
-          <div key={entry.id} className="tx-row">
+          <div key={entry.id} className="tx-row tx-row-2">
             <span>{formatShortDate(entry.entry_date)}</span>
-            <span>
+            <span className="tx-row-main">
               {entry.memo || entryLines[0]?.name || '仕訳'}
-              <div className="tx-row-meta">
+              <span className="tx-row-meta">
                 {entryLines.map((line) => line.name).join(' / ')}
                 {documentId ? (
                   <>
@@ -50,7 +50,7 @@ export function MJournal() {
                     <a href={`/api/documents/${documentId}/file`}>原本</a>
                   </>
                 ) : null}
-              </div>
+              </span>
             </span>
             <span className="amount-inline">{formatYen(amount)}</span>
           </div>
