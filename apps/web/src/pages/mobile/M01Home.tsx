@@ -71,16 +71,11 @@ export function M01Home() {
           aria-hidden
           onChange={(e) => void send(e.target.files?.[0])}
         />
-        <div className="text-link-row">
-          <button
-            type="button"
-            className="text-link"
-            disabled={busy}
-            onClick={() => fileRef.current?.click()}
-          >
-            写真を選ぶ
-          </button>
-          <Link to="/m/expense" className="text-link">
+        <div className="capture-alt-row">
+          <Button variant="secondary" disabled={busy} onClick={() => fileRef.current?.click()}>
+            写真・PDFを選ぶ
+          </Button>
+          <Link to="/m/expense" className="btn btn-secondary">
             手入力
           </Link>
         </div>
